@@ -83,7 +83,7 @@
       "loop": false,
       "pingpong": false,
       "cycleMs": 1000,
-      "seamRatio": 5.04,
+      "seamRatio": 1.33,
       "auto": true,
       "autoWeight": 3,
       "menu": true,
