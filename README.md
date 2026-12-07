@@ -1,0 +1,254 @@
+# 云朵 · 桌面宠物
+
+> A Windows desktop pet: an Electron transparent, always-on-top window that plays a 15-action, 24-frame Canvas sprite sheet.  
+> The artwork is derived from real photos, restyled with image models and animated with image-to-video; the shipped app runs offline and contains no model.  
+> Code is MIT; the character artwork is CC BY-NC-SA 4.0.
+
+「云朵」是一只圆滚滚的粉色玩偶角色，住在 Windows 桌面右下角：15 个动作、每个 24 帧，透明置顶窗口，可以拖动、缩放，单击摸头、双击跳跃，闲置时会自己演出。
+
+## 非开发者：只看这一段
+
+1. 下载 `云朵桌宠-v1.3.0-pre-win-x64.exe`（单文件版，约 143 MB）。不需要安装 Node，不需要联网。
+2. 双击 `云朵桌宠.exe`。首次启动会先把运行时解压到 `%LOCALAPPDATA%\YunduoPet\1.3.0-pre\`，大约十几秒；之后再启动就很快。
+3. 如果 Windows 弹出 SmartScreen 提示，点「更多信息」→「仍要运行」（exe 未做代码签名）。
+4. 退出：右键任务栏托盘里的云朵图标 →「退出 云朵」；右键宠物本体 →「退出」也可以。
+5. 移动：按住左键拖动。调大小、置顶、换动作：右键宠物或托盘图标。
+6. 想恢复初始状态或彻底删除：先托盘退出，再删掉 `%LOCALAPPDATA%\YunduoPet\1.3.0-pre\`。
+7. 不想用单文件版：下载便携版 zip，解压后双击文件夹里的 `云朵桌宠.exe`；数据在 `runtime\resources\app\userdata\`。
+
+## 演示
+
+![云朵桌面演示](demo/yunduo_demo.gif)
+
+![15 个动作总览](demo/yunduo_15actions.jpg)
+
+## 功能
+
+- 15 个动作，每个 24 帧：待机 `idle`、挥手 `wave`、奔跑 `run`、被拎起 `drag`、摸摸头 `pat`、跳跃 `jump`、开心 `laugh`、生气 `angry`、惊讶 `surprised`、哭泣 `cry`、害羞 `shy`、难过 `sad`、无聊 `bored`、睡觉 `sleep`、思考 `think`。
+- 透明、无边框、始终置顶的窗口，不占任务栏；可在菜单里关闭置顶。
+- 托盘常驻：单击托盘图标显示/隐藏，右键菜单换动作、缩放、置顶、退出。
+- 左键拖动移动窗口，拖动时播放「被拎起」动作。
+- 左键单击摸头（`pat`），双击跳跃（`jump`）。
+- 五档缩放：75%、100%、125%、150%、200%。
+- 空闲 22–40 秒按权重随机播放一个动作，不会在拖动时打断。
+- 设置与启动日志写入程序内的 `userdata\`，不写注册表；整个发布目录拷走即可，属于便携式应用。
+- 画布按 `devicePixelRatio` 铺满窗口，逻辑坐标固定 192×208，高 DPI 屏幕不会发虚。
+- 两种发布形式：单文件 `云朵桌宠.exe`（首次启动自动解压运行时）与便携版 zip（解压即用）。
+- 运行时完全离线，不调用任何模型或网络接口。
+
+| 操作 | 反应 |
+| --- | --- |
+| 按住左键拖动 | 移动窗口，播放 `drag` |
+| 左键单击 | 摸头 `pat`（没有 `pat` 时回落到挥手 `wave`） |
+| 左键双击 | 跳跃 `jump` |
+| 右键宠物 / 托盘右键 | 菜单：显示/隐藏、始终置顶、大小、动作、回到右下角、退出 |
+
+## 快速开始
+
+### 使用发布版（推荐）
+
+发布包有两种形式，任选其一：
+
+- 单文件版 `云朵桌宠-v1.3.0-pre-win-x64.exe`：推荐给普通用户。双击即用，首次启动解压到 `%LOCALAPPDATA%\YunduoPet\1.3.0-pre\`。
+- 便携版 `云朵桌面宠物-v1.0-win-x64.zip`：解压到任意目录，双击 `云朵桌宠.exe`。运行时、程序与数据都在该目录内，方便整体拷走。
+
+便携版解压后的结构：
+
+```
+云朵桌面宠物\
+├─ 云朵.exe            启动器（无控制台窗口，带图标）
+├─ runtime\            Electron 运行时 + 程序本体 + 素材
+└─ 使用说明.txt
+```
+
+单文件版首次运行后，会在 `%LOCALAPPDATA%\YunduoPet\1.3.0-pre\` 下生成同样的 `electron.exe` 与 `resources\app\`（数据和设置在其下的 `userdata\`）。
+
+便携版整个文件夹可以直接拷到另一台 Windows 电脑上运行；单文件版把 exe 拷走即可。两种方式都不需要安装 Node，也不需要联网。
+
+### 从源码运行
+
+环境：Windows 10/11 x64、Node.js 18 或更高。
+
+```bat
+rem 在仓库根目录执行
+cd pets\yunduo
+npm install
+start.cmd
+```
+
+`start.cmd` 会优先使用仓库里共享的 `runtime\electron\electron.exe`（如果存在），否则回落到 `pets\yunduo\node_modules\electron`。脚本会清掉可能被注入的 `ELECTRON_RUN_AS_NODE`，并带上 `--no-sandbox` 启动。
+
+启动异常时（仍在 `pets\yunduo` 目录下）：
+
+```bat
+start-no-gpu.cmd
+diagnose.cmd
+```
+
+前者强制软件渲染，适合透明窗口不显示的远程桌面/无显卡环境；后者把环境与自检结果写进 `pets\yunduo\diagnose.txt`。
+
+## 目录结构
+
+```
+桌宠\
+├─ pets\yunduo\              主程序「云朵」
+│  ├─ assets\                pet.json / spritesheet.webp / spritesheet.png / tray.png / 逐帧 PNG
+│  ├─ src\                   main.js / preload.js / renderer\
+│  ├─ start.cmd              源码模式启动（带 --no-sandbox）
+│  ├─ start-no-gpu.cmd       透明窗口不显示时使用（软件渲染）
+│  └─ diagnose.cmd           启动自检，输出 diagnose.txt
+├─ pets\pipi\                早期第二个角色「皮老师」，仅有骨架与一张待机图，未纳入 v1.0
+├─ tools\                    素材生成、抽帧、拼图、校验、打包脚本
+├─ demo\                     演示 GIF、动作总览、素材总览图
+├─ runtime\                  Electron 运行时（已忽略，不入库）
+├─ dist\                     Windows 发布包（已忽略，不入库）
+├─ 分析报告.md               复刻过程与踩坑记录
+├─ LICENSE                   代码许可（MIT）
+├─ LICENSE-ASSETS            美术素材许可（CC BY-NC-SA 4.0）
+├─ NOTICE                    上游版权与素材来源
+└─ CHANGELOG.md              更新日志
+```
+
+## 素材管线
+
+核心理念：AI 只在「生产素材」阶段使用；打包后的桌宠是一台离线的精灵图播放器。
+
+```
+实拍照片
+ ① 绿幕定妆图        qwen-image-2.1-pro
+ ② 图生视频          wan2.2-i2v-flash（laugh / surprised 用 wan3.0-video-prime）
+ ③ 抽帧              headless Chrome + CDP
+ ④ 抠像 / 去溢色 / 保留位移 / 归一化
+ ⑤ 拼精灵图 + pet.json
+ ⑥ Electron 透明窗口播放
+```
+
+| 步骤 | 脚本 | 说明 |
+| --- | --- | --- |
+| ① 定妆图 | `tools\gen_ref.py` | 实拍照片 → 纯绿背景、正面站直的定妆图 |
+| ② 图生视频 | `tools\gen_flash.py`（批量）/ `tools\wan_video.py`（单条） | 主力 `wan2.2-i2v-flash`；`laugh`、`surprised` 来自 `wan3.0-video-prime` |
+| ③ 抽帧 | `tools\extract_frames.mjs` | 用 headless Chrome 的 `<video>` + `<canvas>` 抽帧，不依赖 ffmpeg |
+| ④ 抠像对齐 | `tools\build_sprites.py` | 边界洪水填充抠绿、despill、按轮廓面积归一化、脚底对齐；默认保留每帧位移 |
+| ⑤ 清单 | `tools\make_manifest.py` | 生成 `pet.json`（行号、帧数、逐帧时长、随机权重、菜单）与托盘图标 |
+| ⑥ 打包/校验 | `tools\package_win.py`、`tools\launcher\Launcher.cs`、`tools\verify_pet.mjs`、`tools\selfcheck.js` | 打包便携版；单文件启动器的 C# 源码；不开窗检查渲染与启动路径 |
+
+重新生成素材的典型命令（Windows cmd）：
+
+```bat
+rem 0) 在项目根目录准备 .env：WAN_BASE=... / WAN_KEY=... / WAN_MODEL=...
+
+rem 1) 照片 -> 绿幕定妆图（"-" 表示不裁剪；提示词按角色写）
+python tools\gen_ref.py yunduo <照片> - "<定妆图提示词>" tmp\ref\yunduo.png
+
+rem 2) 定妆图 -> 动作短片（每次调用都会计费）
+python tools\gen_flash.py yunduo idle,wave,run
+rem    laugh / surprised 的上游源片由 wan3.0-video-prime 生成，源文件与抽帧窗口见 tools\frames_window.json
+
+rem 3) 抽帧（动作 24 帧；时间窗口见 tools\frames_window.json）
+node tools\extract_frames.mjs <clip.mp4> tmp\frames\yunduo\idle 24 0.2 2.4
+
+rem 4) 抠像 + 归一化 + 拼精灵图（--cols 24 对应 15 行动作）
+python tools\build_sprites.py yunduo tmp\frames\yunduo pets\yunduo\assets --cols 24 --sat 1.14 --ref idle --actions idle,wave,run,drag,pat,jump,laugh,angry,surprised,cry,shy,sad,bored,sleep,think
+
+rem 5) 生成 pet.json 与托盘图标（会覆盖上一步的清单，必须在 build 之后跑）
+python tools\make_manifest.py yunduo pets\yunduo\assets --name 云朵 --display-name 云朵 --cols 24 --order idle,wave,run,drag,pat,jump,laugh,angry,surprised,cry,shy,sad,bored,sleep,think
+
+rem 6) 校验与打包
+node tools\verify_pet.mjs pets\yunduo tmp\verify 1,2
+node tools\selfcheck.js pets\yunduo
+python tools\package_win.py
+```
+
+素材脚本的前置条件：
+
+- Python 3，安装 `numpy`、`Pillow`。
+- Node.js 18+；`extract_frames.mjs` 需要 Chrome，当前脚本写死路径 `C:\Program Files\Google\Chrome\Application\chrome.exe`。
+- 调模型需要在项目根目录建 `.env`，写入 `WAN_BASE`、`WAN_KEY`（`WAN_MODEL` 可选）；`.env` 已被 `.gitignore` 排除。
+
+模型只在重新生产素材时使用；发布包和运行时都不含模型权重，也不需要联网。
+
+## 自定义与二次开发
+
+### 修改 pet.json
+
+`pets\yunduo\assets\pet.json` 是渲染层唯一的配置入口：
+
+| 字段 | 含义 |
+| --- | --- |
+| `cell` | 单格尺寸，当前 `{ "w": 192, "h": 208 }` |
+| `columns` | 精灵图列数，当前 24 |
+| `spritesheetPath` | 精灵图相对路径 |
+| `rows[]` | 每个动作一行，行号即 `row` |
+| `rows[].id` / `label` | 动作标识 / 菜单显示名 |
+| `rows[].frames` | 该行帧数，当前每行 24 帧 |
+| `rows[].durations` | 每帧停留毫秒数，长度必须等于 `frames` |
+| `rows[].loop` | 是否循环 |
+| `rows[].auto` / `autoWeight` | 是否参与随机演出 / 权重 |
+| `rows[].menu` | 是否出现在右键菜单 |
+| `rows[].transientMs` | 一次性动作的最短停留时间 |
+
+改完保存并重启桌宠即可；不需要重新打包精灵图。
+
+### 增加一个动作
+
+1. 用图生视频生成新动作短片，并抽 24 帧。
+2. 把帧序列放到 `tmp\frames\yunduo\<新动作>\`，重跑 `build_sprites.py`。注意它会按 `--actions` 重建整张精灵图，因此所有动作的帧目录都要在。
+3. 在 `tools\make_manifest.py` 顶部的 `META` 字典里为新动作加一行（label、总时长、是否循环、随机权重、菜单、transient）。
+4. 用 `make_manifest.py --cols 24 --order ...` 重新生成 `pet.json`，把新动作放进 `--order`。
+5. 跑 `verify_pet.mjs` 与 `selfcheck.js`，确认帧映射和启动路径都没问题。
+6. 重启桌宠，在右键菜单或随机演出里验证。
+
+### 调整播放速度
+
+不改精灵图，只重生成清单：
+
+```bat
+python tools\make_manifest.py yunduo pets\yunduo\assets --dur-scale 1.6 --name 云朵 --display-name 云朵 --cols 24 --order idle,wave,run,drag,pat,jump,laugh,angry,surprised,cry,shy,sad,bored,sleep,think
+```
+
+`--dur-scale 1.6` 表示整段放慢到 1.6 倍；`transientMs` 会同步放大，避免一次性动作被提前打断。重启程序生效。
+
+### 关闭位移保留
+
+`build_sprites.py` 默认保留每帧相对位移（跳跃、奔跑才看得出上下起伏）。如果要退回早期「逐帧重新对齐」的效果：
+
+```bat
+python tools\build_sprites.py yunduo tmp\frames\yunduo pets\yunduo\assets --cols 24 --sat 1.14 --ref idle --no-motion --actions idle,wave,run,drag,pat,jump,laugh,angry,surprised,cry,shy,sad,bored,sleep,think
+```
+
+### 换一套素材
+
+只要新的 `pet.json` 与 `spritesheet.webp` 遵守同样的 `cell` 与行/帧约定，渲染层不需要改代码。角色特定的交互（单击回落 `pat` → `wave`、拖动用 `drag`）依赖对应 `id` 存在。
+
+## 已知限制
+
+- 只在 Windows 10/11 x64 上发布和验证；没有 macOS / Linux 发布包，其他平台未经验证。
+- 单文件版首次启动需要解压约 300 MB 运行时，耗时十几秒；之后启动正常。
+- exe 没有代码签名，首次运行会被 SmartScreen 拦截，部分安全软件也可能误报。
+- 单帧位图只有 192×208，放大到 200% 是位图放大，近看会变软。
+- 素材以正面动作为主。图生视频模型做侧身、转身、走路容易变形，所以没有做侧向奔跑一类的动作。
+- 透明窗口依赖桌面合成与显卡；远程桌面、无显卡或受限账户下可能不显示，可试 `start-no-gpu.cmd`。
+- 没有自动更新、没有账号系统、没有联网功能。
+- 重新生产素材需要联网调用百炼/万相接口并自行承担费用；运行桌宠本身不需要。
+
+## 授权
+
+本项目采用代码与美术素材分开的双许可：
+
+| 范围 | 许可 | 文件 |
+| --- | --- | --- |
+| 代码（`pets\*\src\`、`tools\`、构建脚本等） | MIT | [LICENSE](LICENSE) |
+| 角色美术素材（`pets\*\assets\**`、`demo\**` 中的角色图像与视频） | CC BY-NC-SA 4.0 | [LICENSE-ASSETS](LICENSE-ASSETS) |
+
+- 代码 MIT，包含上游 `siyanji-desktop-pet` 的版权声明；上游版权与素材来源见 [NOTICE](NOTICE)。
+- 角色素材 CC BY-NC-SA 4.0：允许非商业分享与改编，需要署名「龟瞳（KindLittleTurtle）」并以相同方式共享；商业使用需另行获得作者许可。
+- CC BY-NC-SA 4.0 官方全文：<https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode>
+
+## 致谢
+
+- 上游项目：[SakuraTearDuDu/siyanji-desktop-pet](https://github.com/SakuraTearDuDu/siyanji-desktop-pet)。本项目的窗口、托盘、拖拽、缩放、菜单骨架派生自它。
+- 素材生成模型：`qwen-image-2.1-pro`、`wan2.2-i2v-flash`、`wan3.0-video-prime`，由阿里云百炼 / 通义万相提供。
+- 运行时：[Electron](https://www.electronjs.org/) 与 Chromium。
+- 角色「云朵」的实拍照片、定妆图与动作素材由作者龟瞳（KindLittleTurtle）拍摄/制作。
+
+版本：v1.3.0-pre（2026-12-07）。变更记录见 [CHANGELOG.md](CHANGELOG.md)；复刻过程与踩坑见 [分析报告.md](分析报告.md)。

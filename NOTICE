@@ -1,0 +1,61 @@
+# NOTICE
+
+本仓库包含两部分内容：派生自上游项目的代码，以及作者原创的角色美术素材。两者的版权与许可分别说明如下。
+
+## 1. 上游代码
+
+本项目 `pets/yunduo/src/main.js` 中的窗口、托盘、拖拽、缩放、菜单骨架派生自：
+
+- 项目：`siyanji-desktop-pet`（四眼鸡桌面宠物）
+- 地址：<https://github.com/SakuraTearDuDu/siyanji-desktop-pet>
+- 版权：Copyright (c) 2026 SakuraTearDuDu
+- 许可：MIT License
+
+说明：上游仓库内没有单独的 `LICENSE` 文件，但其 README 与 `package.json` 均声明 MIT。本项目保留了对上游的署名，派生代码同样以 MIT 授权，完整许可文本见仓库根目录的 [LICENSE](LICENSE)。`src/main.js` 中保留了上游同名函数（`buildMenuTemplate`、`createTray`、`createWindow`、`defaultBounds`、`emitSettings`、`enforceWindowSize`、`getSettingsPath`、`normalizeBounds`、`playState`、`popupPetMenu`），便于对照。
+
+## 2. 角色美术素材
+
+角色「云朵」的实拍照片、定妆图与动作素材由作者 **龟瞳（KindLittleTurtle）** 拍摄/制作。
+
+素材生产管线：
+
+```
+实拍照片
+  → 绿幕定妆图
+  → 图生视频
+  → 按 fps 抽帧
+  → 去绿幕 / 去溢色 / 保留位移
+  → 拼精灵图 + pet.json
+```
+
+生产阶段使用的生成模型：
+
+| 模型 | 用途 |
+| --- | --- |
+| `qwen-image-2.1-pro` | 实拍照片 → 绿幕定妆图 |
+| `wan2.2-i2v-flash` | 13 个动作的图生视频（主力，成本较低） |
+| `wan3.0-video-prime` | `laugh`、`surprised` 两个动作的图生视频 |
+
+模型服务由阿里云百炼 / 通义万相提供，其使用条款由服务提供方另行约定。
+
+**模型仅用于生产期生成素材；本仓库与发布程序不包含任何模型权重，运行时不需要联网，也不会调用任何推理接口。**
+
+美术素材采用 CC BY-NC-SA 4.0 授权，具体范围与条款见 [LICENSE-ASSETS](LICENSE-ASSETS)。
+
+## 3. 第三方运行时
+
+发布包与源码运行依赖 [Electron](https://www.electronjs.org/) 及其内置的 Chromium、Node.js 等组件。这些组件版权归各自作者所有，按其各自的开源许可分发：
+
+- Electron：<https://github.com/electron/electron/blob/main/LICENSE>
+- Chromium：<https://www.chromium.org/Home/>
+- Node.js：<https://nodejs.org/en/about/previous-releases>
+
+如果你重新分发本项目，请同时保留上述第三方组件的许可声明。
+
+## 4. 汇总
+
+| 内容 | 版权人 | 许可 |
+| --- | --- | --- |
+| 本项目代码（含上游派生部分） | SakuraTearDuDu、龟瞳（KindLittleTurtle） | MIT |
+| 角色美术素材 | 龟瞳（KindLittleTurtle） | CC BY-NC-SA 4.0 |
+| Electron / Chromium / Node.js | 各自作者 | 各自许可 |

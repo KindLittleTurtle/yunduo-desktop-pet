@@ -1,0 +1,25 @@
+{
+  "name": "yunduo-desktop-pet",
+  "version": "1.3.0-pre",
+  "description": "云朵 —— 由实拍照片经 AI 重绘并生成动作的桌面宠物（15 动作 / 24 帧）。",
+  "main": "src/main.js",
+  "author": "龟瞳 (GuiTong)",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "smoke": "set YUNDUO_PET_SMOKE_TEST=1&& electron ."
+  },
+  "devDependencies": {
+    "electron": "^37.2.6"
+  },
+  "build": {
+    "appId": "com.dsh.pet.yunduo",
+    "productName": "云朵桌宠",
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ]
+  }
+}
