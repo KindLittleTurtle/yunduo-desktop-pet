@@ -1,10 +1,13 @@
 # 云朵 · 桌面宠物
 
 > A Windows desktop pet: an Electron transparent, always-on-top window that plays a 15-action, 24-frame Canvas sprite sheet.  
-> The artwork is derived from real photos, restyled with image models and animated with image-to-video; the shipped app runs offline and contains no model.  
+> The character is a stage mascot born at Guangzhou Song and Dance Theatre, based on the mascot of the 15th National Games of China.  
+> The artwork here is derived from the author's own photos of that costume, restyled with image models and animated with image-to-video; the shipped app runs offline and contains no model.  
 > Code is MIT; the character artwork is CC BY-NC-SA 4.0.
 
-「云朵」是一只圆滚滚的粉色玩偶角色，住在 Windows 桌面右下角：15 个动作、每个 24 帧，透明置顶窗口，可以拖动、缩放，单击摸头、双击跳跃，闲置时会自己演出。
+「云朵」是以**中华人民共和国第十五届运动会吉祥物**为基础、在**广州歌舞剧院**诞生的舞台玩偶形象。本项目记录她走进 Windows 桌面的一次尝试：15 个动作、每个 24 帧，透明置顶窗口，可以拖动、缩放，单击摸头、双击跳跃，闲置时会自己演出。
+
+> **角色来源**：云朵的原型是第十五届全运会吉祥物（中华白海豚），舞台形象由广州歌舞剧院创作、演出。本项目为个人爱好作品，与全运会组委会、广州歌舞剧院均无隶属关系；角色形象本身的相关权利归原权利方，本仓库只授权作者自行拍摄的照片与制作的图像素材，详见 [NOTICE](NOTICE) 与 [LICENSE-ASSETS](LICENSE-ASSETS)。
 
 ## 下载
 
