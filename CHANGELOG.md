@@ -18,7 +18,7 @@
 - 空闲 22–40 秒按权重随机演出；设置与启动日志写入程序目录 `userdata\`，便携且可整体拷走。
 - Windows 免安装发布：单文件 `云朵桌宠.exe`（内嵌运行时，首次启动解压到 `%LOCALAPPDATA%\YunduoPet\1.3.0-pre\`）与便携版 zip（`云朵桌宠.exe` 启动器 + runtime 目录）两种形式，均无需安装 Node、无需联网。
 - 演示素材：`demo\yunduo_demo.gif`、`demo\yunduo_15actions.jpg`、`demo\云朵_资产总览_v1.3.jpg`。
-- 许可整理：代码 MIT（保留上游 SakuraTearDuDu 的版权声明），角色美术素材 CC BY-NC-SA 4.0；新增 `LICENSE`、`LICENSE-ASSETS`、`NOTICE`，并重写 `README.md`、新增本文件与 `.gitignore`。
+- 许可整理：代码 MIT（保留上游 SakuraTearDuDu 的版权声明），角色美术素材 CC BY-NC-SA 4.0；新增 `LICENSE`、`LICENSE-ASSETS.md`、`NOTICE`，并重写 `README.md`、新增本文件与 `.gitignore`。
 - 新增/完善工具：`build_sprites.py`、`make_manifest.py`、`extract_frames.mjs`、`verify_pet.mjs`、`selfcheck.js`、`package_win.py`、`asset_sheet.py`、`make_release.py`。
 
 ## v1.3.0-pre · 美术重绘（wan3.0-video-prime）

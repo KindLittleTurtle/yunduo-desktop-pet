@@ -86,7 +86,7 @@ bored 发呆 / sleep 睡觉 / think 思考
 【文件说明】
 runtime\\         Electron 运行时 + 程序本体（别删）
 LICENSE          MIT（代码）
-LICENSE-ASSETS   美术素材授权
+LICENSE-ASSETS.md   美术素材授权
 NOTICE           上游致谢与素材来源
 
 【卸载】
@@ -147,7 +147,7 @@ def build_runtime(dest):
 
 
 def build_docs(dest):
-    for f in ("LICENSE", "LICENSE-ASSETS", "NOTICE"):
+    for f in ("LICENSE", "LICENSE-ASSETS.md", "NOTICE"):
         s = os.path.join(ROOT, f)
         if os.path.isfile(s):
             shutil.copy2(s, os.path.join(dest, f))

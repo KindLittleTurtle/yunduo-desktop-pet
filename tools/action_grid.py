@@ -38,7 +38,7 @@ ACCENT = (214, 96, 140)
 FAV = {
     "idle": 12, "wave": 15, "run": 17, "drag-right": 19, "pat": 12,
     "jump": 22, "laugh": 11, "angry": 9, "surprised": 11, "cry": 11,
-    "shy": 14, "sad": 16, "burst": 20, "bored": 14, "sleep": 16, "think": 11,
+    "shy": 14, "sad": 16, "burst": 20, "bored": 14, "sleep": 21, "think": 11,
 }
 
 

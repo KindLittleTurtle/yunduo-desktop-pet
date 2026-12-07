@@ -7,7 +7,7 @@
 
 「云朵」是以**中华人民共和国第十五届运动会吉祥物**为基础、在**广州歌舞剧院**诞生的舞台玩偶形象，目前的运营与演出由**广州文化策划传播有限公司**负责。本项目记录她走进 Windows 桌面的一次尝试：16 个动作、每个 24 帧，透明置顶窗口，可以拖动、缩放，单击摸头、双击跳跃，闲置时会自己演出。
 
-> **角色来源**：云朵的原型是第十五届全运会吉祥物（中华白海豚），舞台形象由广州歌舞剧院创作，当前的运营与演出由广州文化策划传播有限公司负责。本项目为个人爱好作品，与全运会组委会、广州歌舞剧院、广州文化策划传播有限公司均无隶属或合作关系；角色形象本身的相关权利归原权利方，本仓库只授权作者自行拍摄的照片与制作的图像素材，详见 [NOTICE](NOTICE) 与 [LICENSE-ASSETS](LICENSE-ASSETS)。
+> **角色来源**：云朵的原型是第十五届全运会吉祥物（中华白海豚），舞台形象由广州歌舞剧院创作，当前的运营与演出由广州文化策划传播有限公司负责。本项目为个人爱好作品，与全运会组委会、广州歌舞剧院、广州文化策划传播有限公司均无隶属或合作关系；角色形象本身的相关权利归原权利方，本仓库只授权作者自行拍摄的照片与制作的图像素材，详见 [NOTICE](NOTICE) 与 [LICENSE-ASSETS.md](LICENSE-ASSETS.md)。
 
 ## 下载
 
@@ -118,7 +118,7 @@ diagnose.cmd
 ├─ dist\                     Windows 发布包（已忽略，不入库）
 ├─ 分析报告.md               复刻过程与踩坑记录
 ├─ LICENSE                   代码许可（MIT）
-├─ LICENSE-ASSETS            美术素材许可（CC BY-NC-SA 4.0）
+├─ LICENSE-ASSETS.md         美术素材许可（CC BY-NC-SA 4.0）
 ├─ NOTICE                    上游版权与素材来源
 └─ CHANGELOG.md              更新日志
 ```
@@ -252,7 +252,7 @@ python tools\build_sprites.py yunduo tmp\frames\yunduo pets\yunduo\assets --cols
 | 范围 | 许可 | 文件 |
 | --- | --- | --- |
 | 代码（`pets\*\src\`、`tools\`、构建脚本等） | MIT | [LICENSE](LICENSE) |
-| 角色美术素材（`pets\*\assets\**`、`demo\**` 中的角色图像与视频） | CC BY-NC-SA 4.0 | [LICENSE-ASSETS](LICENSE-ASSETS) |
+| 角色美术素材（`pets\*\assets\**`、`demo\**` 中的角色图像与视频） | CC BY-NC-SA 4.0 | [LICENSE-ASSETS.md](LICENSE-ASSETS.md) |
 
 - 代码 MIT，包含上游 `siyanji-desktop-pet` 的版权声明；上游版权与素材来源见 [NOTICE](NOTICE)。
 - 角色素材 CC BY-NC-SA 4.0：允许非商业分享与改编，需要署名「龟瞳（KindLittleTurtle）」并以相同方式共享；商业使用需另行获得作者许可。

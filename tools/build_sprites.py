@@ -42,6 +42,15 @@ def key_frame(img: Image.Image, tol=38.0):
     dist = np.sqrt(((a - bg) ** 2).sum(axis=2))
     g = greenness(a)
 
+    # 预先把"暗绿地面阴影"涂成背景色：wan 有时会在脚下画一层暗绿阴影，
+    # 其绿色分量仍占主导，但亮度低、离背景色远，原逻辑会把它留成灰块。
+    # 只按"暗绿"判定（max<175），浅绿装饰/水花不受影响；涂成背景色后由原 flood fill 处理，
+    # 边缘柔化逻辑完全不改。
+    shadow = (g > 55) & (a.max(axis=2) < 175)
+    a[shadow] = bg
+    dist = np.sqrt(((a - bg) ** 2).sum(axis=2))
+    g = greenness(a)
+
     # candidate background: close to border colour OR strongly green
     cand = (dist < tol) | (g > 90)
 
@@ -117,10 +126,11 @@ def _alpha_metrics(im):
         return None
     return {"cx": float(xs.mean()),
             "foot": float(np.percentile(ys, 99.5)),
-            "top": float(np.percentile(ys, 0.5))}
+            "top": float(np.percentile(ys, 0.5)),
+            "bbox_bottom": float(ys.max())}
 
 
-def pack_character(char, frames_root, out_dir, actions, cols=16, ref_action="idle", motion=True):
+def pack_character(char, frames_root, out_dir, actions, cols=16, ref_action="idle", motion=True, bbox_baseline=()):
     os.makedirs(out_dir, exist_ok=True)
     sheet_rows = []
     manifest = {"cell": {"w": CELL_W, "h": CELL_H}, "actions": {}, "order": []}
@@ -197,6 +207,10 @@ def pack_character(char, frames_root, out_dir, actions, cols=16, ref_action="idl
             crop, nw, nh, mt = it
             if ref_cx is None:
                 dx = dy = 0.0
+            elif action in bbox_baseline:
+                # 躺姿没有"脚底"：每帧轮廓下沿一律贴到基准线，躺下后不悬空
+                dx = (mt["cx"] - ref_cx)
+                dy = 0.0
             else:
                 dx = (mt["cx"] - ref_cx)
                 dy = (mt["foot"] - ref_foot)
@@ -281,10 +295,12 @@ if __name__ == "__main__":
     ap.add_argument("--contrast", type=float, default=1.0)
     ap.add_argument("--no-motion", action="store_true", help="关掉位移保留（默认保留）")
     ap.add_argument("--ref", default="idle")
+    ap.add_argument("--bbox-baseline", default="", help="逗号分隔的动作，用轮廓下沿当基线（躺姿用）")
     a = ap.parse_args()
     SAT = a.sat          # 模块级作用域，直接赋值即可（加 global 会被判「先赋值后声明」）
     CON = a.contrast
     acts = a.actions.split(",") if a.actions else sorted(
         [d for d in os.listdir(a.frames_root) if os.path.isdir(os.path.join(a.frames_root, d))])
     pack_character(a.char, a.frames_root, a.out_dir, acts, cols=a.cols, ref_action=a.ref,
-                   motion=not a.no_motion)
+                   motion=not a.no_motion,
+                   bbox_baseline=[x for x in a.bbox_baseline.split(",") if x])
