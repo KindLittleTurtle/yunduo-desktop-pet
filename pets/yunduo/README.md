@@ -40,7 +40,7 @@ start.cmd
 
 | 操作 | 反应 |
 | --- | --- |
-| 按住左键拖动 | 移动窗口，拖动时播「被拎起」drag |
+| 按住左键拖动 | 移动窗口，窗口跟随鼠标 |
 | 单击 | 摸摸头 pat（没有 pat 时回落挥手 wave） |
 | 双击 | 跳跃 |
 | 右键 | 菜单（换动作 / 缩放 / 置顶 / 退出） |
@@ -104,7 +104,7 @@ python ..\..\tools\fix_mouth.py assets laugh --repack
 
 ## v1.2 更新（13 个动作）
 
-动作：idle / wave / run / drag / pat / jump / angry / cry / shy / sad / bored / sleep / think。
+动作：idle / wave / run / pat / jump / laugh / angry / surprised / cry / shy / sad / bored / sleep / think。
 每个动作 16 帧、单帧 55~150 ms，精灵图 `assets/spritesheet.webp` 为 3072x2704（16 列 x 13 行，格 192x208）。
 
 **角色设定（重要）**：云朵的嘴就是"粉色脸颊 / 白色吻部"的那条交界线，白色吻部里**没有**单独的嘴。
@@ -118,9 +118,9 @@ cd "D:/dsh/桌宠"
 python tools/gen_flash.py yunduo wave            # 需要某个动作时单独重出
 node tools/extract_frames.mjs D:/dsh/tmp/vid/yunduo/wave.mp4 D:/dsh/tmp/frames2/wave 16
 python tools/build_sprites.py yunduo D:/dsh/tmp/frames2 pets/yunduo/assets --cols 16 --sat 1.14 --ref idle \
-       --actions idle,wave,run,drag,pat,jump,angry,cry,shy,sad,bored,sleep,think
+       --actions idle,wave,run,pat,jump,laugh,angry,surprised,cry,shy,sad,bored,sleep,think
 python tools/make_manifest.py yunduo pets/yunduo/assets --dur-scale 1.6 --name 云朵 --display-name 云朵 --cols 16 \
-       --order idle,wave,run,drag,pat,jump,angry,cry,shy,sad,bored,sleep,think
+       --order idle,wave,run,pat,jump,laugh,angry,surprised,cry,shy,sad,bored,sleep,think
 node tools/verify_pet.mjs pets/yunduo D:/dsh/桌宠/tmp/verify 1,2
 node tools/selfcheck.js pets/yunduo
 python tools/package_win.py

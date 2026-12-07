@@ -179,11 +179,18 @@ function fitCanvas() {
 
 function pointFrom(event) { return { screenX: event.screenX, screenY: event.screenY }; }
 
+let dragDir = 0;   // -1 向左，+1 向右，0 还没判定
+
 function updateDragState(event) {
-  // 被拎起来时一直播 drag（悬挂+晃腿），不再按左右切换跑步
-  if (states.drag) setState('drag');
+  const here = pointFrom(event);
+  const dx = here.screenX - (lastPointer ? lastPointer.screenX : here.screenX);
+  if (Math.abs(dx) >= 2) dragDir = dx < 0 ? -1 : 1;
+  const right = states['drag-right'] || states.drag;
+  const left = states['drag-left'];
+  if (dragDir < 0 && left) setState('drag-left');
+  else if (right) setState('drag-right' in states ? 'drag-right' : 'drag');
   else if (states.running) setState('running');
-  lastPointer = pointFrom(event);
+  lastPointer = here;
 }
 
 canvas.addEventListener('pointerdown', async (event) => {
@@ -193,7 +200,8 @@ canvas.addEventListener('pointerdown', async (event) => {
   lastPointer = pointFrom(event);
   canvas.classList.add('dragging');
   canvas.setPointerCapture(event.pointerId);
-  setState(states.drag ? 'drag' : (states.running ? 'running' : 'idle'));
+  dragDir = 0;
+  setState(states['drag-right'] ? 'drag-right' : (states.drag ? 'drag' : (states.running ? 'running' : 'idle')));
   clearAuto();
   await window.petApp.beginDrag();
 });

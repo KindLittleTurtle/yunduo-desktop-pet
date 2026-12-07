@@ -6,6 +6,13 @@ contextBridge.exposeInMainWorld('petApp', {
   moveDrag: () => ipcRenderer.invoke('pet:move-drag'),
   endDrag: () => ipcRenderer.invoke('pet:end-drag'),
   showContextMenu: () => ipcRenderer.invoke('pet:show-context-menu'),
+  setScale: (value) => ipcRenderer.invoke('pet:set-scale', value),
+  closeScalePanel: () => ipcRenderer.invoke('pet:close-scale-panel'),
+  onScaleChanged: (callback) => {
+    const listener = (_event, scale) => callback(scale);
+    ipcRenderer.on('scale-changed', listener);
+    return () => ipcRenderer.removeListener('scale-changed', listener);
+  },
   onPlayState: (callback) => {
     const listener = (_event, payload) => callback(payload);
     ipcRenderer.on('play-state', listener);

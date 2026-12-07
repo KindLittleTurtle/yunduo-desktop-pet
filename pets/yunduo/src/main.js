@@ -8,7 +8,16 @@ const PET_JSON_PATH = path.join(ASSETS_DIR, 'pet.json');
 const SPRITESHEET_PATH = path.join(ASSETS_DIR, 'spritesheet.webp');
 const TRAY_ICON_PATH = path.join(ASSETS_DIR, 'tray.png');
 
-const SCALES = [0.75, 1, 1.25, 1.5, 2];
+const SCALE_MIN = 0.5;
+const SCALE_MAX = 2.5;
+const SCALE_STEP = 0.1;
+
+function clampScale(value) {
+  const v = Number(value);
+  if (!Number.isFinite(v)) return 1;
+  const snapped = Math.round(v / SCALE_STEP) * SCALE_STEP;
+  return Math.min(SCALE_MAX, Math.max(SCALE_MIN, Math.round(snapped * 100) / 100));
+}
 
 // portable userdata：把 settings/log/缓存放在宠物目录里，
 // 避免 %APPDATA% 里的残留 profile 让 Electron 启动即崩溃（0xC0000005），
@@ -69,7 +78,7 @@ function readSettings() {
     return {
       ...defaults,
       ...parsed,
-      scale: SCALES.includes(parsed.scale) ? parsed.scale : defaults.scale,
+      scale: clampScale(parsed.scale),
       alwaysOnTop: typeof parsed.alwaysOnTop === 'boolean' ? parsed.alwaysOnTop : true,
       hidden: typeof parsed.hidden === 'boolean' ? parsed.hidden : false
     };
@@ -144,22 +153,66 @@ function emitSettings() {
 function setWindowVisibility(visible) {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   settings.hidden = !visible;
-  if (visible) mainWindow.showInactive();
-  else mainWindow.hide();
+  if (visible) {
+    // Windows 的「显示桌面」会把窗口最小化；只 showInactive() 不会还原，
+    // 托盘菜单里点「显示 云朵」就会看起来毫无反应。先把最小化状态还原。
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.showInactive();
+    mainWindow.moveTop();
+  } else {
+    mainWindow.hide();
+  }
   saveSettings();
   updateTrayMenu();
   emitSettings();
 }
 
 function setScale(scale) {
-  if (!SCALES.includes(scale) || !mainWindow || mainWindow.isDestroyed()) return;
+  const next = clampScale(scale);
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (settings.scale === next) return;
   const bounds = mainWindow.getBounds();
-  settings.scale = scale;
+  settings.scale = next;
   mainWindow.setBounds({ x: bounds.x, y: bounds.y, ...windowSize() });
   settings.bounds = mainWindow.getBounds();
   saveSettings();
   updateTrayMenu();
   emitSettings();
+}
+
+let scalePanel = null;
+
+function openScalePanel() {
+  if (scalePanel && !scalePanel.isDestroyed()) {
+    scalePanel.show();
+    scalePanel.focus();
+    return;
+  }
+  scalePanel = new BrowserWindow({
+    width: 300,
+    height: 128,
+    frame: false,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    transparent: true,
+    backgroundColor: '#00000000',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false
+    }
+  });
+  scalePanel.setMenu(null);
+  scalePanel.loadFile(path.join(__dirname, 'renderer', 'scale.html'));
+  scalePanel.on('closed', () => { scalePanel = null; });
+  scalePanel.webContents.on('did-finish-load', () => {
+    scalePanel.webContents.send('scale-changed', settings.scale);
+  });
 }
 
 function setAlwaysOnTop(enabled) {
@@ -194,15 +247,7 @@ function buildMenuTemplate(isTrayMenu) {
     { label: settings.hidden ? `显示 ${name}` : `隐藏 ${name}`, click: () => setWindowVisibility(settings.hidden) },
     { label: '始终置顶', type: 'checkbox', checked: settings.alwaysOnTop, click: (item) => setAlwaysOnTop(item.checked) },
     { type: 'separator' },
-    {
-      label: '大小',
-      submenu: SCALES.map((scale) => ({
-        label: `${Math.round(scale * 100)}%`,
-        type: 'radio',
-        checked: settings.scale === scale,
-        click: () => setScale(scale)
-      }))
-    },
+    { label: `显示大小…（当前 ${Math.round(settings.scale * 100)}%）`, click: () => openScalePanel() },
     {
       label: '动作',
       submenu: actionRows.map((row) => ({
@@ -307,6 +352,29 @@ function createWindow() {
   });
 
   mainWindow.on('resize', enforceWindowSize);
+
+  // 与「显示桌面」/任务栏最小化保持同步：窗口被系统最小化时，托盘菜单应显示「显示 云朵」
+  mainWindow.on('minimize', () => {
+    if (!settings.hidden) {
+      settings.hidden = true;
+      saveSettings();
+      updateTrayMenu();
+    }
+  });
+  mainWindow.on('restore', () => {
+    if (settings.hidden) {
+      settings.hidden = false;
+      saveSettings();
+      updateTrayMenu();
+    }
+  });
+  mainWindow.on('show', () => {
+    if (settings.hidden) {
+      settings.hidden = false;
+      saveSettings();
+      updateTrayMenu();
+    }
+  });
 }
 
 ipcMain.handle('pet:get-initial-state', () => ({ ...pet, scale: settings.scale }));
@@ -334,6 +402,13 @@ ipcMain.handle('pet:end-drag', () => {
   saveSettings();
 });
 
+ipcMain.handle('pet:set-scale', (_event, value) => {
+  setScale(value);
+  return settings.scale;
+});
+ipcMain.handle('pet:close-scale-panel', () => {
+  if (scalePanel && !scalePanel.isDestroyed()) scalePanel.close();
+});
 ipcMain.handle('pet:show-context-menu', () => popupPetMenu());
 ipcMain.handle('pet:open-folder', () => shell.showItemInFolder(PET_JSON_PATH));
 

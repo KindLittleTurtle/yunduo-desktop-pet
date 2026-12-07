@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self';">
+  <title>显示大小</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: transparent;
+      -webkit-app-region: drag;
+      font-family: "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+      color: #f3f5fa;
+      overflow: hidden;
+    }
+    .card {
+      margin: 8px;
+      height: calc(100% - 16px);
+      border-radius: 16px;
+      background: rgba(24, 26, 34, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+      padding: 14px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .row { display: flex; align-items: baseline; justify-content: space-between; }
+    .title { font-size: 13px; letter-spacing: .04em; color: #c9cede; }
+    .value { font-size: 13px; font-variant-numeric: tabular-nums; color: #ff9ec4; font-weight: 600; }
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 22px;
+      background: transparent;
+      -webkit-app-region: no-drag;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #ff8fbe 0%, #ff8fbe var(--pct, 25%), rgba(255,255,255,.16) var(--pct, 25%), rgba(255,255,255,.16) 100%);
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 18px;
+      height: 18px;
+      margin-top: -6px;
+      border-radius: 50%;
+      background: #fff;
+      border: 3px solid #ff77b2;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, .35);
+    }
+    .hint { font-size: 11px; color: #8b93a7; }
+    .close {
+      position: absolute;
+      top: 14px;
+      right: 18px;
+      -webkit-app-region: no-drag;
+      width: 18px; height: 18px;
+      border: 0; border-radius: 50%;
+      background: rgba(255,255,255,.1);
+      color: #dfe4f0; font-size: 12px; line-height: 18px;
+      cursor: pointer;
+    }
+    .close:hover { background: rgba(255,90,120,.55); }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <button class="close" id="close" title="关闭">✕</button>
+    <div class="row">
+      <span class="title">显示大小</span>
+      <span class="value" id="value">100%</span>
+    </div>
+    <input id="slider" type="range" min="50" max="250" step="10" value="100">
+    <div class="hint">50% – 250%，步长 10%</div>
+  </div>
+  <script src="scale.js"></script>
+</body>
+</html>

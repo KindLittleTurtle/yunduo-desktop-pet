@@ -16,6 +16,9 @@ SAT = 1.0
 FOOT_Y = 200.0
 
 
+KEEP_ALL_FRAMES = {"sleep"}   # 睡觉要保留"躺下"的宽扁帧，不能被离群帧过滤掉
+
+
 def load_frames(d):
     return sorted(glob.glob(os.path.join(d, "frame-*.png")))
 
@@ -152,7 +155,7 @@ def pack_character(char, frames_root, out_dir, actions, cols=16, ref_action="idl
 
         # drop frames whose silhouette size is an outlier: those are the tail
         # frames where the generator zoomed away or froze a shadow into frame
-        if boxes:
+        if boxes and action not in KEEP_ALL_FRAMES:
             hs = [b[3] - b[1] for b in boxes]
             med = float(np.median(hs))
             keep = [i for i, h in enumerate(hs) if abs(h - med) <= 0.18 * med]

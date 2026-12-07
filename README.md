@@ -5,7 +5,7 @@
 > The artwork here is derived from the author's own photos of that costume, restyled with image models and animated with image-to-video; the shipped app runs offline and contains no model.  
 > Code is MIT; the character artwork is CC BY-NC-SA 4.0.
 
-「云朵」是以**中华人民共和国第十五届运动会吉祥物**为基础、在**广州歌舞剧院**诞生的舞台玩偶形象，目前的运营与演出由**广州文化策划传播有限公司**负责。本项目记录她走进 Windows 桌面的一次尝试：15 个动作、每个 24 帧，透明置顶窗口，可以拖动、缩放，单击摸头、双击跳跃，闲置时会自己演出。
+「云朵」是以**中华人民共和国第十五届运动会吉祥物**为基础、在**广州歌舞剧院**诞生的舞台玩偶形象，目前的运营与演出由**广州文化策划传播有限公司**负责。本项目记录她走进 Windows 桌面的一次尝试：16 个动作、每个 24 帧，透明置顶窗口，可以拖动、缩放，单击摸头、双击跳跃，闲置时会自己演出。
 
 > **角色来源**：云朵的原型是第十五届全运会吉祥物（中华白海豚），舞台形象由广州歌舞剧院创作，当前的运营与演出由广州文化策划传播有限公司负责。本项目为个人爱好作品，与全运会组委会、广州歌舞剧院、广州文化策划传播有限公司均无隶属或合作关系；角色形象本身的相关权利归原权利方，本仓库只授权作者自行拍摄的照片与制作的图像素材，详见 [NOTICE](NOTICE) 与 [LICENSE-ASSETS](LICENSE-ASSETS)。
 
@@ -34,11 +34,11 @@
 
 ![云朵桌面演示](demo/yunduo_demo.gif)
 
-![15 个动作总览](demo/yunduo_15actions.jpg)
+![动作总览](demo/yunduo_actions.jpg)
 
 ## 功能
 
-- 15 个动作，每个 24 帧：待机 `idle`、挥手 `wave`、奔跑 `run`、被拎起 `drag`、摸摸头 `pat`、跳跃 `jump`、开心 `laugh`、生气 `angry`、惊讶 `surprised`、哭泣 `cry`、害羞 `shy`、难过 `sad`、无聊 `bored`、睡觉 `sleep`、思考 `think`。
+- 16 个动作，每个 24 帧（睡觉为一次性躺下动画）：待机 `idle`、挥手 `wave`、奔跑 `run`、被拖动 `drag`（左拖右拖各一套）、摸摸头 `pat`、跳跃 `jump`、开心 `laugh`、生气 `angry`、惊讶 `surprised`、哭泣 `cry`、害羞 `shy`、难过 `sad`、泪崩 `burst`、无聊 `bored`、睡觉 `sleep`、思考 `think`。
 - 透明、无边框、始终置顶的窗口，不占任务栏；可在菜单里关闭置顶。
 - 托盘常驻：单击托盘图标显示/隐藏，右键菜单换动作、缩放、置顶、退出。
 - 左键拖动移动窗口，拖动时播放「被拎起」动作。
@@ -52,7 +52,7 @@
 
 | 操作 | 反应 |
 | --- | --- |
-| 按住左键拖动 | 移动窗口，播放 `drag` |
+| 按住左键拖动 | 窗口跟着鼠标走，形象播放 `drag`（被拖走，画面里没有手） |
 | 左键单击 | 摸头 `pat`（没有 `pat` 时回落到挥手 `wave`） |
 | 左键双击 | 跳跃 `jump` |
 | 右键宠物 / 托盘右键 | 菜单：显示/隐藏、始终置顶、大小、动作、回到右下角、退出 |
@@ -232,7 +232,7 @@ python tools\build_sprites.py yunduo tmp\frames\yunduo pets\yunduo\assets --cols
 
 ### 换一套素材
 
-只要新的 `pet.json` 与 `spritesheet.webp` 遵守同样的 `cell` 与行/帧约定，渲染层不需要改代码。角色特定的交互（单击回落 `pat` → `wave`、拖动用 `drag`）依赖对应 `id` 存在。
+只要新的 `pet.json` 与 `spritesheet.webp` 遵守同样的 `cell` 与行/帧约定，渲染层不需要改代码。角色特定的交互（单击回落 `pat` → `wave`、拖动时的跟随）依赖对应 `id` 存在。
 
 ## 已知限制
 

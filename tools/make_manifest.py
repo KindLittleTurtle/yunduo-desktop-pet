@@ -19,9 +19,10 @@ META = {
     "surprised":  dict(label="惊讶",   total=2000, loop=False, auto=True,  weight=2, menu=True,  transient=4000),
     "cry":        dict(label="哭泣",   total=2400, loop=True,  auto=True,  weight=1, menu=True,  transient=4800),
     "shy":        dict(label="害羞",   total=2400, loop=True,  auto=True,  weight=2, menu=True,  transient=4800),
+    "burst":      dict(label="泪崩",   total=2400, loop=True,  auto=True,  weight=1, menu=True,  transient=0),
     "sad":        dict(label="难过",   total=2400, loop=True,  auto=True,  weight=1, menu=True,  transient=4800),
     "bored":      dict(label="无聊",   total=2400, loop=True,  auto=True,  weight=1, menu=True,  transient=4800),
-    "sleep":      dict(label="睡觉",   total=2400, loop=True,  auto=True,  weight=1, menu=True,  transient=4800),
+    "sleep":      dict(label="睡觉",   total=3600, loop=False, auto=True,  weight=1, menu=True,  transient=7000),
     "think":      dict(label="思考",   total=2400, loop=True,  auto=True,  weight=2, menu=True,  transient=4800),
 }
 
@@ -65,19 +66,25 @@ ap.add_argument("--display-name", default="", help="托盘/窗口标题用的名
 ap.add_argument("--cols", type=int, default=10)
 ap.add_argument("--dur-scale", type=float, default=1.0,
                 help="整段时长的倍数，>1 表示放慢播放（默认 1.0）")
+ap.add_argument("--mirror", default="", help="逗号分隔的动作，生成 -left 镜像变体")
 ap.add_argument("--order", default="idle,wave,run,drag,pat,jump,laugh,angry,surprised,cry,shy,sad,bored,sleep,think")
 a = ap.parse_args()
 
+for extra in ("drag-right",):
+    if extra not in META:
+        META[extra] = dict(META["drag"], label="向右拖动")
 order = [x for x in a.order.split(",") if x in META]
 seen, rows = set(), []
 for act in order:
     if act in seen:
         continue
     seen.add(act)
-    n = len(glob.glob(os.path.join(a.assets_dir, f"{act}_*.png")))
-    m = META[act]
+    # 朝向变体（如 drag-right）共用同一组素材，镜像由渲染层完成
+    asset_act = act[:-6] if act.endswith("-right") and not glob.glob(os.path.join(a.assets_dir, f"{act}_*.png")) else act
+    n = len(glob.glob(os.path.join(a.assets_dir, f"{asset_act}_*.png")))
+    m = META[act.split("-")[0]] if act.split("-")[0] in META else META[act]
     durs = durations(n, m["total"] * a.dur_scale)
-    seam, adj, ratio = loop_seam(a.assets_dir, act, n)
+    seam, adj, ratio = loop_seam(a.assets_dir, asset_act, n)
     # 循环动作里接缝明显（>2.5 倍相邻帧差）的，播放时用 pingpong 往返，接缝天然为 0
     pingpong = bool(m["loop"] and ratio > 2.5)
     rows.append({
@@ -87,6 +94,7 @@ for act in order:
         "seamRatio": round(ratio, 2),
         "auto": m["auto"], "autoWeight": m["weight"], "menu": m["menu"],
         "transientMs": int(m["transient"] * a.dur_scale),
+        "mirror": bool(a.mirror and act.split("-")[0] in a.mirror.split(",")),
     })
 
 manifest = {
