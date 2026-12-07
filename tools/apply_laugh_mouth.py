@@ -29,23 +29,65 @@ def metrics(im):
     return cx, cy, mw
 
 
+def _largest_component(mask):
+    """返回 mask 里面积最大的连通块（4 邻域，纯 numpy/python 实现）。"""
+    h, w = mask.shape
+    seen = np.zeros_like(mask, dtype=bool)
+    best = None
+    best_n = 0
+    for y in range(h):
+        for x in range(w):
+            if not mask[y, x] or seen[y, x]:
+                continue
+            stack = [(y, x)]
+            seen[y, x] = True
+            comp = []
+            while stack:
+                cy, cx = stack.pop()
+                comp.append((cy, cx))
+                for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    ny, nx = cy + dy, cx + dx
+                    if 0 <= ny < h and 0 <= nx < w and mask[ny, nx] and not seen[ny, nx]:
+                        seen[ny, nx] = True
+                        stack.append((ny, nx))
+            if len(comp) > best_n:
+                best_n, best = len(comp), comp
+    out = np.zeros_like(mask)
+    for (yy, xx) in (best or []):
+        out[yy, xx] = True
+    return out
+
+
 def mouth_sticker(path):
+    """只抠出「口腔 + 舌头」这一块（最大暗色连通块 + 其包围盒内的舌头），绝不带皮肤。"""
     im = Image.open(path).convert("RGBA")
     cx, cy, mw = metrics(im)
-    half_w = int(mw * 0.30)
-    top = int(cy - mw * 0.16)
-    bot = int(cy + mw * 0.14)
-    box = (max(0, cx - half_w), max(0, top), min(im.width, cx + half_w), min(im.height, bot))
-    crop = im.crop(box)
-
-    a = np.asarray(crop).astype(np.float32)
+    a = np.asarray(im).astype(np.float32)
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
-    dark = (r < 175) & (g < 115) & (b < 115)                    # 口腔
-    red = (r > 150) & (r > g + 45) & (r > b + 35)               # 舌头 / 唇
-    mask = (dark | red) & (a[..., 3] > 100)
-    m = Image.fromarray((mask * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5))
-    m = m.filter(ImageFilter.GaussianBlur(1.2))
-    crop.putalpha(Image.composite(crop.getchannel("A"), Image.new("L", crop.size, 0), m))
+    hole = (r < 172) & (g < 112) & (b < 112) & (a[..., 3] > 120)
+    tongue = (r > 150) & (r > g + 55) & (r > b + 45) & (g > 40)
+    region = np.zeros_like(hole)
+    region[int(cy - mw * 0.32):int(cy + mw * 0.36), int(cx - mw * 0.46):int(cx + mw * 0.46)] = True
+    hole &= region
+    body = _largest_component(hole)
+    if body.sum() == 0:
+        body = hole
+    if body.sum() > 0:
+        ys, xs = np.nonzero(body)
+        y0, y1, x0, x1 = int(ys.min()), int(ys.max()), int(xs.min()), int(xs.max())
+        sub = np.zeros_like(tongue)
+        sub[max(0, y0 - 2):y1 + 3, max(0, x0 - 2):x1 + 3] = True
+        body |= (tongue & sub)
+        # 口腔 + 舌头 + 2px 边
+        y0, y1 = max(0, y0 - 1), min(im.height, y1 + 3)
+        x0, x1 = max(0, x0 - 2), min(im.width, x1 + 3)
+        box = (x0, y0, x1, y1)
+    else:
+        box = (int(cx - mw * 0.16), int(cy - mw * 0.10), int(cx + mw * 0.16), int(cy + mw * 0.10))
+    crop = im.crop(box)
+    m = body[box[1]:box[3], box[0]:box[2]].astype(np.uint8) * 255
+    mm = Image.fromarray(m).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(0.7))
+    crop.putalpha(mm)
     return crop, cx, cy, mw, box
 
 
