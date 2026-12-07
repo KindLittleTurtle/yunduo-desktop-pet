@@ -41,7 +41,7 @@ def label_width_for(rows):
     return 210
 
 
-def render(pet_dir, out, version="v1.3"):
+def render(pet_dir, out, version="v1.4"):
     pet_dir = pet_dir.rstrip("/\\")
     manifest = json.load(open(os.path.join(pet_dir, "assets", "pet.json"), encoding="utf-8"))
     name = manifest.get("displayName") or manifest.get("name") or "桌宠"
@@ -70,7 +70,9 @@ def render(pet_dir, out, version="v1.3"):
 
     # ---------- 头部 ----------
     dr.text((pad, pad + 4), f"{name} · 桌面宠物素材总览", font=font(62), fill=INK)
-    sub = (f"{version}    动作 {len(rows)} 个    总帧数 {total_frames}    单动作最长 {max(sum(r['durations']) for r in rows) / 1000:.1f}s    "
+    mirrored = [r["id"] + "→" + r["id"].replace("-right", "-left") for r in rows if r["id"].endswith("-right")]
+    playable = len(rows) + len(mirrored)
+    sub = (f"{version}    动作 {len(rows)} 个（运行时镜像后 {playable} 个）    总帧数 {total_frames}    单动作最长 {max(sum(r['durations']) for r in rows) / 1000:.1f}s    "
            f"单元格 {cell_w}×{cell_h}    图集 {sheet.width}×{sheet.height}（{columns} 列 × {len(rows)} 行）")
     dr.text((pad, pad + 92), sub, font=font(30, bold=False), fill=MUTED)
 
@@ -127,7 +129,7 @@ def render(pet_dir, out, version="v1.3"):
     # ---------- 动作表 ----------
     ty = pad + head_h + grid_h_total + 40
     dr.rounded_rectangle([pad - 12, ty - 12, W - pad + 12, ty + table_h], radius=18, fill=CARD, outline=(226, 232, 240))
-    cols = [("动作", 300), ("帧数", 140), ("时长", 170), ("单帧", 220), ("循环", 130), ("自动播放", 190), ("触发方式", 480), ("镜像", 140)]
+    cols = [("动作", 300), ("帧数", 140), ("时长", 170), ("单帧", 220), ("循环", 130), ("自动播放", 190), ("触发方式", 480), ("运行时镜像", 200)]
     cx = pad + 16
     for title, wd in cols:
         dr.text((cx, ty + 12), title, font=font(26), fill=MUTED)
@@ -138,7 +140,10 @@ def render(pet_dir, out, version="v1.3"):
             dr.rectangle([pad - 4, y - 6, W - pad + 4, y + table_row_h - 8], fill=(248, 250, 253))
         total = sum(r["durations"])
         per = f"{min(r['durations'])}–{max(r['durations'])} ms"
-        mirror = "是" if r.get("mirror") else "否"
+        if r["id"].endswith("-right"):
+            mirror = "生成 " + r["id"].replace("-right", "-left")
+        else:
+            mirror = "—"
         auto = f"权重 {r.get('autoWeight')}" if r.get("auto") else "仅菜单"
         trigger = {"idle": "待机常驻", "drag": "拖拽中", "pat": "短按（单击）",
                    "jump": "双击"}.get(r["id"], "菜单 / 随机")
