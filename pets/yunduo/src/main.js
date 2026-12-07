@@ -325,6 +325,33 @@ function createWindow() {
       log('SELF-TEST OK');
       setTimeout(() => app.exit(0), 1500);
     }
+
+    // 交互回归：--test-click <报告文件>，模拟单击/双击后读渲染进程状态
+    const ti = process.argv.indexOf('--test-click');
+    if (ti >= 0) {
+      const out = process.argv[ti + 1] || 'click-report.json';
+      const script = `(async () => {
+        const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+        const cv = document.querySelector('canvas');
+        const r = cv.getBoundingClientRect();
+        const x = r.x + r.width / 2, y = r.y + r.height * 0.55;
+        const ev = (t, extra = {}) => cv.dispatchEvent(new PointerEvent(t, Object.assign({
+          bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse',
+          clientX: x, clientY: y, screenX: x, screenY: y, button: 0, buttons: t === 'pointerdown' ? 1 : 0
+        }, extra)));
+        const tap = async () => { ev('pointerdown'); await sleep(25); ev('pointerup'); };
+        const out = { before: window.__state() };
+        await tap(); await sleep(120); out.single = window.__state();
+        await sleep(700);
+        await tap(); await sleep(60); await tap(); await sleep(160);
+        out.double = window.__state();
+        await sleep(1500); out.after = window.__state();
+        return JSON.stringify(out);
+      })()`;
+      mainWindow.webContents.executeJavaScript(script, true)
+        .then((res) => { log('CLICK-TEST ' + res); require('fs').writeFileSync(out, res); app.exit(0); })
+        .catch((err) => { log('CLICK-TEST ERR ' + err.message); app.exit(2); });
+    }
   });
 
   mainWindow.once('ready-to-show', () => {

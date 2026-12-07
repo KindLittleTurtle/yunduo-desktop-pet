@@ -193,21 +193,35 @@ function updateDragState(event) {
   lastPointer = here;
 }
 
-canvas.addEventListener('pointerdown', async (event) => {
+let downPoint = null;     // 按下时的屏幕坐标，用来判断是「点击」还是「拖拽」
+let dragStarted = false;  // 真正开始拖动后才通知主进程移动窗口
+let lastClickAt = 0;      // 上一次点击时间，用于自己判定双击
+
+canvas.addEventListener('pointerdown', (event) => {
   if (event.button !== 0) return;
+  downPoint = pointFrom(event);
+  dragStarted = false;
   dragging = true;
   pointerDownAt = performance.now();
-  lastPointer = pointFrom(event);
-  canvas.classList.add('dragging');
+  lastPointer = downPoint;
   canvas.setPointerCapture(event.pointerId);
   dragDir = 0;
-  setState(states['drag-right'] ? 'drag-right' : (states.drag ? 'drag' : (states.running ? 'running' : 'idle')));
   clearAuto();
-  await window.petApp.beginDrag();
 });
 
 canvas.addEventListener('pointermove', async (event) => {
   if (!dragging) return;
+  const here = pointFrom(event);
+  if (!dragStarted) {
+    const far = Math.abs(here.screenX - downPoint.screenX) + Math.abs(here.screenY - downPoint.screenY);
+    if (far < 4) return;           // 抖动不算拖拽，避免把双击变成拖动
+    dragStarted = true;
+    canvas.classList.add('dragging');
+    setState(states['drag-right'] ? 'drag-right' : (states.drag ? 'drag' : (states.running ? 'running' : 'idle')));
+    await window.petApp.beginDrag();
+    lastPointer = here;
+    return;
+  }
   updateDragState(event);
   if (!movePending) {
     movePending = true;
@@ -221,16 +235,32 @@ async function finishDrag(event) {
   movePending = false;
   canvas.classList.remove('dragging');
   try { canvas.releasePointerCapture(event.pointerId); } catch {}
-  await window.petApp.endDrag();
-  const shortPress = performance.now() - pointerDownAt < 220;
-  if (shortPress) setState(states.pat ? 'pat' : 'wave', 1400);
+
+  if (dragStarted) {
+    await window.petApp.endDrag();
+    setState('idle');
+    scheduleAuto();
+    return;
+  }
+
+  // 没有移动 = 点击：自己判定双击（窗口会跟着指针动，浏览器 dblclick 不可靠）
+  const now = performance.now();
+  const quick = now - pointerDownAt < 400;
+  if (quick && now - lastClickAt < 360) {
+    lastClickAt = 0;
+    setState('jump', 1200);
+    scheduleAuto();
+    return;
+  }
+  lastClickAt = quick ? now : 0;
+  if (quick) setState(states.pat ? 'pat' : 'wave', 1400);
   else setState('idle');
   scheduleAuto();
 }
 
 canvas.addEventListener('pointerup', finishDrag);
 canvas.addEventListener('pointercancel', finishDrag);
-canvas.addEventListener('dblclick', () => { setState('jump', 1200); scheduleAuto(); });
+// 双击由上面的点击判定处理，不再依赖浏览器 dblclick
 
 window.addEventListener('contextmenu', (event) => {
   event.preventDefault();
