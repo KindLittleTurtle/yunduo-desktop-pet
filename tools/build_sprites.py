@@ -13,6 +13,7 @@ from PIL import Image, ImageFilter
 
 CELL_W, CELL_H = 192, 208
 SAT = 1.0
+CON = 1.0
 FOOT_Y = 200.0
 
 
@@ -72,10 +73,13 @@ def key_frame(img: Image.Image, tol=38.0):
     edge = (~mask) & (gm > 0.15) & (dist < tol * 2.2)
     alpha[edge] = np.clip(1.0 - gm[edge] * 1.6, 0, 1)
 
-    # despill: pull green down to the local max of red/blue
+    # despill: 只处理靠近绿幕的边缘与半透明像素，角色内部（尤其是青色眼泪/水花）保持原色
     other = np.maximum(a[:, :, 0], a[:, :, 2])
     spill = np.clip(a[:, :, 1] - other, 0, None)
-    a[:, :, 1] = a[:, :, 1] - spill * 0.9
+    cyan = (a[:, :, 2] > a[:, :, 0] + 18)          # 偏蓝的青色（眼泪、水花）不参与去绿
+    near_edge = (alpha < 0.995) | (dist <= tol * 2.6)
+    apply = (spill > 0) & near_edge & (~cyan)
+    a[:, :, 1] = np.where(apply, a[:, :, 1] - spill * 0.9, a[:, :, 1])
 
     out = np.dstack([a, alpha * 255.0]).astype(np.uint8)
     im = Image.fromarray(out, "RGBA")
@@ -220,12 +224,23 @@ def pack_character(char, frames_root, out_dir, actions, cols=16, ref_action="idl
             x = min(max(x, 1), CELL_W - nw - 1)
             y = min(max(y, 1), CELL_H - nh - 1)
             cell.alpha_composite(crop, (x, y))
-            if SAT != 1.0:
-                r_, g_, b_, a_ = cell.split()
+            if SAT != 1.0 or CON != 1.0:
                 from PIL import ImageEnhance
-                rgb = Image.merge("RGB", (r_, g_, b_))
-                rgb = ImageEnhance.Color(rgb).enhance(SAT)
-                cell = Image.merge("RGBA", (*rgb.split(), a_))
+                import numpy as _np
+                arr = _np.asarray(cell).astype(_np.float32)
+                vis = arr[..., 3] > 8
+                rgb = Image.merge("RGB", cell.split()[:3])
+                if vis.any():
+                    # 透明像素是纯黑，会污染 Contrast 的均值 → 先用可见像素均值填底再增强，最后按 alpha 贴回
+                    mean = tuple(int(v) for v in arr[..., :3][vis].mean(0))
+                    base = Image.new("RGB", cell.size, mean)
+                    tmp = Image.composite(rgb, base, cell.getchannel("A").point(lambda v: 255 if v > 8 else 0))
+                    if SAT != 1.0:
+                        tmp = ImageEnhance.Color(tmp).enhance(SAT)
+                    if CON != 1.0:
+                        tmp = ImageEnhance.Contrast(tmp).enhance(CON)
+                    rgb = Image.composite(tmp, rgb, cell.getchannel("A").point(lambda v: 255 if v > 8 else 0))
+                cell = Image.merge("RGBA", (*rgb.split(), cell.getchannel("A")))
             cells.append(cell)
 
         for i, c in enumerate(cells):
@@ -263,10 +278,12 @@ if __name__ == "__main__":
     ap.add_argument("--actions", default="")
     ap.add_argument("--cols", type=int, default=16)
     ap.add_argument("--sat", type=float, default=1.0)
+    ap.add_argument("--contrast", type=float, default=1.0)
     ap.add_argument("--no-motion", action="store_true", help="关掉位移保留（默认保留）")
     ap.add_argument("--ref", default="idle")
     a = ap.parse_args()
-    SAT = a.sat
+    SAT = a.sat          # 模块级作用域，直接赋值即可（加 global 会被判「先赋值后声明」）
+    CON = a.contrast
     acts = a.actions.split(",") if a.actions else sorted(
         [d for d in os.listdir(a.frames_root) if os.path.isdir(os.path.join(a.frames_root, d))])
     pack_character(a.char, a.frames_root, a.out_dir, acts, cols=a.cols, ref_action=a.ref,

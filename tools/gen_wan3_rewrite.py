@@ -25,13 +25,14 @@ REF_CLEAN = "D:/dsh/tmp/ref/yunduo3-0.png"
 OUT_DIR = os.path.join(TMP, "vid4")
 
 STYLE = (
+    'ARMS RULE (very important): the character has NO hands and NO fingers. Each arm is a simple tapered pink sleeve that ends in a smooth rounded tip; a small white five-petal flower patch sits on the sleeve near the tip. Absolutely no thumb, no finger split, no knuckle, no crease line, no palm shape, no mitten with a thumb. The arm outline is one clean convex curve from shoulder to tip.\n' +
     "Flat 2D vector cartoon illustration of the same pink dolphin mascot in the reference image, "
     "children's sticker style, thick clean outlines, flat pastel colors, soft cel shading, no photo texture. "
     "Keep the design EXACTLY the same as the reference: big round pink head, long white muzzle with the mouth drawn as one thin line, "
     "dark red glossy eyes with blue star freckles, pink star blush, white cotton-ball tuft on the head with a red flower and green leaf, "
     "white layered tutu skirt with a red shell brooch, pink shoes with small stars. "
     "IMPORTANT: there are NO red straps, NO lanyard, NO name badge on the chest - the white apron is plain. "
-    "NEVER any fingers: hands are smooth rounded mitten flippers. "
+    "NO separate hand shape at all: the sleeve just tapers to a rounded tip. "
     "SOLID PURE CHROMA GREEN background #00FF00 everywhere, no gradient, no shadow, no text, no other characters. "
     "Full body head to shoes, centred, with empty green margin all around, camera completely STATIC and locked, no zoom, no pan."
 )

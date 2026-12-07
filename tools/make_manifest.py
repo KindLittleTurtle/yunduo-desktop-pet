@@ -19,6 +19,7 @@ META = {
     "surprised":  dict(label="惊讶",   total=2000, loop=False, auto=True,  weight=2, menu=True,  transient=4000),
     "cry":        dict(label="哭泣",   total=2400, loop=True,  auto=True,  weight=1, menu=True,  transient=4800),
     "shy":        dict(label="害羞",   total=2400, loop=True,  auto=True,  weight=2, menu=True,  transient=4800),
+    "burst":      dict(label="泪崩",   total=2400, loop=True,  auto=True,  weight=1, menu=True,  transient=0),
     "sad":        dict(label="难过",   total=2400, loop=True,  auto=True,  weight=1, menu=True,  transient=4800),
     "bored":      dict(label="无聊",   total=2400, loop=True,  auto=True,  weight=1, menu=True,  transient=4800),
     "sleep":      dict(label="睡觉",   total=3600, loop=False, auto=True,  weight=1, menu=True,  transient=7000),
