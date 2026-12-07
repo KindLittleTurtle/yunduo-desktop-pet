@@ -33,7 +33,7 @@ ACTIONS = {
     "surprised": "looking surprised: eyes wide open, eyebrows raised, shoulders lifted, a tiny gasp. The small round open mouth must be drawn in the MIDDLE of the big white muzzle area, well BELOW the boundary line where pink face meets white muzzle, centred horizontally, small like a coin; never draw a second mouth or a mouth on the pink part of the face. Body stays upright with both feet planted, head perfectly frontal like a fixed sticker",
     "cry": "crying softly, eyes squeezed shut with tears rolling down the cheeks, shoulders shaking, one flipper rubbing the eye. The mouth stays a tiny closed trembling curved line the whole time, no open mouth, no teeth, no tongue, no dark mouth interior",
     "shy": "shy and blushing, both flippers covering the cheeks, head lowered, gentle sway left and right",
-    "bored": "bored, head resting on one flipper, eyes half closed, a slow sigh, body slumping then straightening",
+    "bored": "bored and sleepy: the eyelids slowly close until both eyes are fully shut, then open again with a heavy sigh; head drooping down, shoulders slumping, body sinking slowly; mouth stays a small closed line; both eyes CLOSED at the middle of the clip, eyelids clearly drawn as closed arcs, never keep the eyes wide open",
 }
 
 def gen(character, action, outdir):

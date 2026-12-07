@@ -4,6 +4,7 @@
 
 首个公开的 pre-release（版本号 v1.3.0-pre）。
 
+- **`bored`（无聊）重做**：改用「慢慢闭眼、低头打瞌睡」的源片，24 帧全程闭眼，配合 pingpong 循环像一个犯困的人。
 - **循环不再生硬**：对末帧→首帧接缝明显的动作（`idle` / `drag` / `angry` / `cry` / `sad` / `bored` / `sleep` / `think`）改成 pingpong 往返播放，循环点天然无跳变；`pet.json` 新增 `pingpong`、`cycleMs`、`seamRatio` 字段。
 - 播放核心重写为「播放位置 + 帧映射」：原来直接自增帧号，末帧回到首帧时会硬切；现在由 `playPos` 走完一轮跨度（pingpong 为 `2n-2`）再回绕。
 
