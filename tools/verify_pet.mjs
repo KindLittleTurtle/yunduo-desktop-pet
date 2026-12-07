@@ -170,6 +170,44 @@ for (const scale of SCALES) {
   console.log("  errors:", (stats && stats.errors) || []);
   console.log("  changed:", report.scales[scale].changed);
 }
+// ---- 播放行为探针：pingpong 是否生效、帧序是否连续 ----
+await send("Emulation.setDeviceMetricsOverride", { width: CW, height: CH, deviceScaleFactor: 1, mobile: false });
+await send("Page.navigate", { url: pathToFileURL(harnessPath).href + "?probe=1" });
+await sleep(1200);
+report.playback = {};
+for (const id of ["idle", "drag", "angry", "sleep", "run", "jump"]) {
+  const row = manifest.rows.find((r) => r.id === id);
+  if (!row) continue;
+  await evalJs(`window.__emit(${JSON.stringify(id)}, 0)`);
+  await sleep(200);
+  const samples = [];
+  const dur = Math.min(3200, (row.cycleMs || 1000) * 2.2);
+  for (let t = 0; t < dur; t += 60) {
+    const st = await evalJs("window.__state && window.__state()");
+    if (st) samples.push(st);
+    await sleep(60);
+  }
+  let span = 0, jumps = 0;
+  for (let i = 1; i < samples.length; i++) {
+    const a = samples[i - 1], b = samples[i];
+    span = Math.max(span, b.playPos);
+    if (b.playPos === a.playPos + 1) {
+      const d = Math.abs(b.frameIndex - a.frameIndex);
+      const limit = b.pingpong ? 1 : 1;
+      if (d > limit) jumps++;
+    }
+  }
+  report.playback[id] = {
+    pingpong: row.pingpong === true,
+    frames: row.frames,
+    maxPlayPos: span,
+    wrappedPastForward: span >= row.frames,
+    seamJumps: jumps,
+    endedInIdle: samples.length ? samples[samples.length - 1].current === "idle" : null
+  };
+  console.log(`playback ${id}: pingpong=${row.pingpong} maxPlayPos=${span} jumps=${jumps} end=${samples[samples.length-1].current}`);
+}
+
 writeFileSync(join(outDir, "verify.json"), JSON.stringify(report, null, 2));
 ws.close();
 chrome.kill();

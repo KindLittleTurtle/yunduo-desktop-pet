@@ -11,6 +11,10 @@ let current = 'idle';
 let frameIndex = 0;
 let nextFrameAt = 0;
 let transientUntil = 0;
+// 播放位置（pingpong 时会走过 2n-2 步），以及"还剩几轮"计数。
+// 用整轮计数代替"按毫秒截断"，动作才会完整做完，不会半帧被掐掉。
+let playPos = 0;
+let cyclesLeft = 0;
 let dragging = false;
 let movePending = false;
 let pointerDownAt = 0;
@@ -41,7 +45,9 @@ function buildStates(m) {
       durations,
       mirror: Boolean(row.mirror),
       transientMs: row.transientMs || 0,
-      loop: row.loop !== false
+      loop: row.loop !== false,
+      pingpong: Boolean(row.pingpong),
+      cycleMs: Number(row.cycleMs) || durations.reduce((a, b) => a + b, 0)
     };
   }
   // mirrored variants for locomotion
@@ -63,7 +69,9 @@ function setState(name, transientMs = 0) {
   }
   current = name;
   frameIndex = 0;
+  playPos = 0;
   nextFrameAt = 0;
+  cyclesLeft = 0;
   transientUntil = transientMs ? performance.now() + transientMs : 0;
 }
 
@@ -93,6 +101,18 @@ function scheduleAuto(delay = randomBetween(AUTO_MIN, AUTO_MAX)) {
   }, delay);
 }
 
+function spanOf(st) {
+  // pingpong：0..n-1 正向，再 n-2..1 倒回来，首尾天然衔接
+  return st.pingpong ? Math.max(1, st.frames * 2 - 2) : st.frames;
+}
+
+function frameAt(st, pos) {
+  if (!st.pingpong) return pos % st.frames;
+  const n = st.frames;
+  const p = pos % (n * 2 - 2);
+  return p < n ? p : (n * 2 - 2 - p);
+}
+
 function draw(now) {
   if (transientUntil && now > transientUntil && !dragging) {
     transientUntil = 0;
@@ -103,14 +123,28 @@ function draw(now) {
   if (!st) { requestAnimationFrame(draw); return; }
 
   if (now >= nextFrameAt) {
-    frameIndex += 1;
-    if (frameIndex >= st.frames) {
-      if (st.loop) frameIndex = 0;
-      else { frameIndex = st.frames - 1; if (!dragging) setState('idle'); }
+    const span = spanOf(st);
+    playPos += 1;
+    if (playPos >= span) {
+      playPos = 0;
+      if (!st.loop && !dragging) {
+        frameIndex = st.frames - 1;
+        nextFrameAt = now + st.durations[st.durations.length - 1];
+        drawCurrent(st);
+        setState('idle');
+        requestAnimationFrame(draw);
+        return;
+      }
     }
+    frameIndex = frameAt(st, playPos);
     nextFrameAt = now + st.durations[frameIndex % st.durations.length];
   }
 
+  drawCurrent(st);
+  requestAnimationFrame(draw);
+}
+
+function drawCurrent(st) {
   const w = manifest.cell.w;
   const h = manifest.cell.h;
   ctx.setTransform(drawScale.x, 0, 0, drawScale.y, 0, 0);
@@ -119,7 +153,15 @@ function draw(now) {
   if (st.mirror) { ctx.translate(w, 0); ctx.scale(-1, 1); }
   ctx.drawImage(sheet, (frameIndex % manifest.columns) * w, st.row * h, w, h, 0, 0, w, h);
   ctx.restore();
-  requestAnimationFrame(draw);
+}
+
+if (typeof window !== 'undefined') {
+  window.__state = () => ({
+    current, frameIndex, playPos,
+    frames: (states[current] || {}).frames || 0,
+    pingpong: Boolean((states[current] || {}).pingpong),
+    cyclesLeft
+  });
 }
 
 function fitCanvas() {

@@ -1,5 +1,6 @@
 """Write the app-facing pet.json (rows contract) from built sprite cells."""
 import argparse, glob, json, os
+import numpy as np
 from PIL import Image
 
 META = {
@@ -44,6 +45,18 @@ def durations(n, total):
         vals[i] = max(1, vals[i] + diff)
     return vals
 
+def loop_seam(assets_dir, act, n):
+    """末帧→首帧的差异 vs 相邻帧差异中位数。比值大说明循环接缝会"跳"。"""
+    def arr(i):
+        return np.asarray(Image.open(os.path.join(assets_dir, f"{act}_{i:02d}.png")).convert("RGBA"),
+                          dtype=np.float32)
+    ims = [arr(i) for i in range(n)]
+    adj = [float(np.abs(ims[i] - ims[i + 1]).mean()) for i in range(n - 1)]
+    seam = float(np.abs(ims[-1] - ims[0]).mean())
+    med = float(np.median(adj)) or 1e-3
+    return seam, med, seam / med
+
+
 ap = argparse.ArgumentParser()
 ap.add_argument("char")
 ap.add_argument("assets_dir")
@@ -63,9 +76,15 @@ for act in order:
     seen.add(act)
     n = len(glob.glob(os.path.join(a.assets_dir, f"{act}_*.png")))
     m = META[act]
+    durs = durations(n, m["total"] * a.dur_scale)
+    seam, adj, ratio = loop_seam(a.assets_dir, act, n)
+    # 循环动作里接缝明显（>2.5 倍相邻帧差）的，播放时用 pingpong 往返，接缝天然为 0
+    pingpong = bool(m["loop"] and ratio > 2.5)
     rows.append({
         "id": act, "label": m["label"], "row": len(rows), "frames": n,
-        "durations": durations(n, m["total"] * a.dur_scale), "loop": m["loop"],
+        "durations": durs, "loop": m["loop"], "pingpong": pingpong,
+        "cycleMs": sum(durs),
+        "seamRatio": round(ratio, 2),
         "auto": m["auto"], "autoWeight": m["weight"], "menu": m["menu"],
         "transientMs": int(m["transient"] * a.dur_scale),
     })
@@ -93,3 +112,5 @@ icon = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
 icon.alpha_composite(im, ((64 - im.width) // 2, (64 - im.height) // 2))
 icon.save(os.path.join(a.assets_dir, "tray.png"))
 print(json.dumps([r["id"] for r in rows], ensure_ascii=False), "rows", len(rows))
+print("pingpong:", [r["id"] for r in rows if r.get("pingpong")],
+      "| seams:", {r["id"]: r["seamRatio"] for r in rows})
