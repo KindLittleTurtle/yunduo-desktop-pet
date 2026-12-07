@@ -6,9 +6,20 @@
 
 「云朵」是一只圆滚滚的粉色玩偶角色，住在 Windows 桌面右下角：15 个动作、每个 24 帧，透明置顶窗口，可以拖动、缩放，单击摸头、双击跳跃，闲置时会自己演出。
 
+## 下载
+
+前往 [Releases](https://github.com/KindLittleTurtle/yunduo-desktop-pet/releases/tag/v1.3.0-pre)（pre-release）：
+
+| 文件 | 说明 |
+|---|---|
+| `yunduo-desktop-pet-v1.3.0-pre-win-x64.exe` | 单文件版，双击即用（首次启动解压约 2 秒） |
+| `yunduo-desktop-pet-v1.3.0-pre-win-x64.zip` | 便携版，解压后双击 `云朵桌宠.exe` |
+
+两个都会在首次运行时准备运行时文件，**不需要安装 Node，也不需要联网**。
+
 ## 非开发者：只看这一段
 
-1. 下载 `云朵桌宠-v1.3.0-pre-win-x64.exe`（单文件版，约 143 MB）。不需要安装 Node，不需要联网。
+1. 下载 `yunduo-desktop-pet-v1.3.0-pre-win-x64.exe`（单文件版，约 143 MB）。不需要安装 Node，不需要联网。
 2. 双击 `云朵桌宠.exe`。首次启动会先把运行时解压到 `%LOCALAPPDATA%\YunduoPet\1.3.0-pre\`，大约十几秒；之后再启动就很快。
 3. 如果 Windows 弹出 SmartScreen 提示，点「更多信息」→「仍要运行」（exe 未做代码签名）。
 4. 退出：右键任务栏托盘里的云朵图标 →「退出 云朵」；右键宠物本体 →「退出」也可以。
@@ -49,7 +60,7 @@
 
 发布包有两种形式，任选其一：
 
-- 单文件版 `云朵桌宠-v1.3.0-pre-win-x64.exe`：推荐给普通用户。双击即用，首次启动解压到 `%LOCALAPPDATA%\YunduoPet\1.3.0-pre\`。
+- 单文件版 `yunduo-desktop-pet-v1.3.0-pre-win-x64.exe`：推荐给普通用户。双击即用，首次启动解压到 `%LOCALAPPDATA%\YunduoPet\1.3.0-pre\`。
 - 便携版 `云朵桌面宠物-v1.0-win-x64.zip`：解压到任意目录，双击 `云朵桌宠.exe`。运行时、程序与数据都在该目录内，方便整体拷走。
 
 便携版解压后的结构：
