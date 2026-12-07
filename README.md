@@ -32,9 +32,9 @@
 
 ## 演示
 
-![云朵桌面演示](demo/yunduo_demo.gif)
+![云朵桌面演示](demo/yunduo_demo.gif?v=5)
 
-![动作总览](demo/yunduo_actions.jpg)
+![动作总览](demo/yunduo_actions.jpg?v=5)
 
 ## 功能
 
