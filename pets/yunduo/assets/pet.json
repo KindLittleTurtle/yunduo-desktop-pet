@@ -493,7 +493,7 @@
       "loop": true,
       "pingpong": true,
       "cycleMs": 2400,
-      "seamRatio": 24.55,
+      "seamRatio": 12.12,
       "auto": true,
       "autoWeight": 1,
       "menu": true,
@@ -501,50 +501,9 @@
       "mirror": false
     },
     {
-      "id": "burst",
-      "label": "泪崩",
-      "row": 12,
-      "frames": 24,
-      "durations": [
-        175,
-        93,
-        93,
-        93,
-        93,
-        93,
-        93,
-        93,
-        93,
-        93,
-        93,
-        93,
-        97,
-        93,
-        93,
-        93,
-        93,
-        93,
-        93,
-        93,
-        93,
-        93,
-        93,
-        175
-      ],
-      "loop": true,
-      "pingpong": true,
-      "cycleMs": 2400,
-      "seamRatio": 5.49,
-      "auto": true,
-      "autoWeight": 1,
-      "menu": true,
-      "transientMs": 0,
-      "mirror": false
-    },
-    {
       "id": "bored",
       "label": "无聊",
-      "row": 13,
+      "row": 12,
       "frames": 24,
       "durations": [
         175,
@@ -585,7 +544,7 @@
     {
       "id": "sleep",
       "label": "睡觉",
-      "row": 14,
+      "row": 13,
       "frames": 24,
       "durations": [
         263,
@@ -626,7 +585,7 @@
     {
       "id": "think",
       "label": "思考",
-      "row": 15,
+      "row": 14,
       "frames": 24,
       "durations": [
         175,

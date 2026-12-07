@@ -5,7 +5,7 @@
 > The artwork here is derived from the author's own photos of that costume, restyled with image models and animated with image-to-video; the shipped app runs offline and contains no model.  
 > Code is MIT; the character artwork is CC BY-NC-SA 4.0.
 
-「云朵」是以**中华人民共和国第十五届运动会吉祥物**为基础、在**广州歌舞剧院**诞生的舞台玩偶形象，目前的运营与演出由**广州文化策划传播有限公司**负责。本项目记录她走进 Windows 桌面的一次尝试：16 个动作、每个 24 帧，透明置顶窗口，可以拖动、缩放，单击摸头、双击跳跃，闲置时会自己演出。
+「云朵」是以**中华人民共和国第十五届运动会吉祥物**为基础、在**广州歌舞剧院**诞生的舞台玩偶形象，目前的运营与演出由**广州文化策划传播有限公司**负责。本项目记录她走进 Windows 桌面的一次尝试：15 个动作、每个 24 帧，透明置顶窗口，可以拖动、缩放，单击摸头、双击跳跃，闲置时会自己演出。
 
 > **角色来源**：云朵的原型是第十五届全运会吉祥物（中华白海豚），舞台形象由广州歌舞剧院创作，当前的运营与演出由广州文化策划传播有限公司负责。本项目为个人爱好作品，与全运会组委会、广州歌舞剧院、广州文化策划传播有限公司均无隶属或合作关系；角色形象本身的相关权利归原权利方，本仓库只授权作者自行拍摄的照片与制作的图像素材，详见 [NOTICE](NOTICE) 与 [LICENSE-ASSETS](LICENSE-ASSETS)。
 
@@ -38,7 +38,7 @@
 
 ## 功能
 
-- 16 个动作，每个 24 帧（睡觉为一次性躺下动画）：待机 `idle`、挥手 `wave`、奔跑 `run`、被拖动 `drag`（左拖右拖各一套）、摸摸头 `pat`、跳跃 `jump`、开心 `laugh`、生气 `angry`、惊讶 `surprised`、哭泣 `cry`、害羞 `shy`、难过 `sad`、泪崩 `burst`、无聊 `bored`、睡觉 `sleep`、思考 `think`。
+- 15 个动作，每个 24 帧（睡觉为一次性躺下动画）：待机 `idle`、挥手 `wave`、奔跑 `run`、被拖动 `drag`（左拖右拖各一套）、摸摸头 `pat`、跳跃 `jump`、开心 `laugh`、生气 `angry`、惊讶 `surprised`、哭泣 `cry`、害羞 `shy`、难过 `sad`、无聊 `bored`、睡觉 `sleep`、思考 `think`。
 - 透明、无边框、始终置顶的窗口，不占任务栏；可在菜单里关闭置顶。
 - 托盘常驻：单击托盘图标显示/隐藏，右键菜单换动作、缩放、置顶、退出。
 - 左键拖动移动窗口，拖动时播放「被拎起」动作。
