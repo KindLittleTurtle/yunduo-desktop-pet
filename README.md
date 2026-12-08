@@ -60,7 +60,7 @@
 - 开发中：聊天支持最多 3 次连续工具调用；可读取系统运行状态，并在用户明确要求时读写剪贴板。
 - 开发中：点击主动回应气泡可直接进入聊天并延续刚才的话题。
 - 开发中：聊天窗常驻 AI 生成说明与隐私说明；对话默认只在本次运行内保存。
-- 开发中：使用 GitHub Actions 在 Windows、macOS、Linux 原生 runner 构建安装包并上传 Actions Artifacts；工作流不自动发布 Release。
+- 开发中：提供 Windows/Linux 本地构建与 macOS 交叉 ZIP 打包配置；不使用 GitHub Actions。
 - 开发中：提供标准 Windows 安装包，包含安装目录、桌面/开始菜单快捷方式、应用和功能登记与卸载器。
 
 | 操作 | 反应 |
@@ -256,7 +256,7 @@ python tools\build_sprites.py yunduo tmp\frames\yunduo pets\yunduo\assets --cols
 
 ## 已知限制
 
-- Windows 10/11 x64 已在当前机器验证；macOS/Linux 通过 GitHub Actions 原生 runner 构建，macOS 包尚未在真实用户设备上完成启动验证。
+- Windows 10/11 x64 已在当前机器验证；Linux 已在 WSL 构建验证；macOS 交叉 ZIP 尚未在真实 Mac 上完成启动验证。
 - 单文件版首次启动需要解压约 300 MB 运行时，耗时十几秒；之后启动正常。
 - exe 没有代码签名，首次运行会被 SmartScreen 拦截，部分安全软件也可能误报。
 - 单帧位图只有 192×208，放大到 200% 是位图放大，近看会变软。

@@ -32,7 +32,7 @@
 - 主动回应气泡改为可点击：点击后打开聊天窗并继承刚才的话题；右键菜单同步增加“继续刚才的话题”。
 - 安装版固定使用 `%LOCALAPPDATA%\YunduoPet\userdata`，覆盖升级时自动迁移旧程序目录、Roaming 和旧单文件版 userdata，保留 AI Key、日程与设置。
 - 聊天窗增加常驻 AI 生成说明与隐私说明：内容可能不准确，对话仅本次运行保存，默认不读取截图、窗口标题、文件内容或键盘输入。
-- 增加 GitHub Actions 原生跨平台工作流：Windows、macOS universal 和 Linux 构建后上传 Actions Artifacts，不自动创建 Release。
+- 增加 Windows/Linux 本地构建与 macOS 交叉 ZIP 打包配置；不使用 GitHub Actions。
 - 更新器按平台和架构选择 Release 资产；macOS/Linux 暂只跳转发布页，不执行 Windows 更新助手。
 - macOS 支持登录启动和可选前台应用读取；Linux 支持 XDG autostart，前台类别读取依赖 `xdotool`。
 

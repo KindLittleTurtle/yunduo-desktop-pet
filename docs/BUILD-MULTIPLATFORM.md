@@ -1,8 +1,6 @@
-# 云朵桌宠多平台构建
+# 云朵桌宠多平台本地构建
 
-GitHub Actions 工作流 `.github/workflows/build-desktop.yml` 会在 Windows、macOS 和 Linux 原生 runner 上构建安装包，并把产物上传为 Actions Artifacts。工作流不创建 Release，正式发布仍由维护者手动执行。
-
-也可以在对应系统上手动运行下列命令。当前 macOS 包不签名、不公证。
+> 本项目不使用 GitHub Actions。Windows 和 Linux 在本机或 WSL 构建；macOS 优先在 Windows/Linux 上交叉生成未签名 `.app.zip`，DMG、签名和公证仍需要 macOS。
 
 ## 共同准备
 
@@ -43,29 +41,27 @@ python tools/make_installer.py <便携版目录> --out-dir <输出目录>
 
 ## macOS
 
-使用 GitHub Actions 构建 universal DMG 和 ZIP：
+在 Windows 或 Linux 的仓库根目录运行：
+
+```bash
+cd pets/yunduo
+npm run dist:mac:cross
+```
+
+该命令会下载对应架构的 Electron，组装 x64 与 arm64 的 `.app`，并使用保留符号链接的 ZIP 打包。产物输出到：
+
+```text
+dist/macos-cross/yunduo-desktop-pet-<版本>-mac-x64.zip
+dist/macos-cross/yunduo-desktop-pet-<版本>-mac-arm64.zip
+```
+
+交叉包未签名、未公证，首次打开可能需要右键选择“打开”，或在“系统设置 > 隐私与安全性”中允许。DMG、universal 合并包、Apple Developer ID 签名和 notarization 仍必须在 macOS 上执行：
 
 ```bash
 npm run dist:mac:universal
 ```
 
-在 macOS x64 机器上：
-
-```bash
-npm run dist:mac:x64
-```
-
-在 Apple Silicon 机器上：
-
-```bash
-npm run dist:mac:arm64
-```
-
-生成 DMG 和 ZIP。未配置 Apple Developer 签名与 notarization，首次打开需要右键“打开”或在系统设置中允许。
-
 macOS 当前支持运行、聊天、日程、通知、检查更新和登录启动。应用内自动覆盖安装暂未实现，检查到新版本后会打开发布页。
-
-GitHub Actions 产物未签名、未公证。首次打开可能需要右键选择“打开”，或在“系统设置 > 隐私与安全性”中允许。
 
 ## Linux
 
