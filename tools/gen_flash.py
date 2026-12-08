@@ -11,6 +11,9 @@ BASE = {
                "no fingers, rounded flipper hands, mouth closed with lips together, never show teeth or an open toothy mouth"),
     "pipi": ("Q-version chibi boy in Pinocchio costume with orange pointed hat with blue band, brown hair, big blue eyes, red round nose, yellow shirt, blue vest with red trim, teal bow tie, red shorts, white gloves, striped socks, yellow shoes (same character, same colors and outfit as the reference image)",
              r"D:/dsh/tmp/ref/pi3-0.png", ""),
+    "tiaotiao": ("Q-version white plush dolphin-chicken mascot, huge blue-ringed glossy eyes, small red cheek labels, pastel pink-and-green head ornament, blue-and-pink striped apron with pink ruffles and bow, layered pale skirt details, short plush legs and white feet, no handheld props (same character, same colors and outfit as the reference image)",
+                   r"D:/dsh/tmp/ref/tiaotiao-anime-0.png",
+                   "flat 2D chibi cartoon illustration identical to the reference image, clean dark outlines and soft cel shading, no photorealistic plush texture, no photo, no human body shape, no readable letters, no props, no other characters, no human hands, no fingers, rounded plush flipper-like arms"),
 }
 LOCK = ("static locked camera, no zoom, no pan, no camera movement, character keeps exactly the same size and stays centered, "
         "full body always visible from the top of the head to the shoes, generous empty green space above the head and below the feet, "
@@ -34,6 +37,9 @@ ACTIONS = {
     "cry": "crying softly, eyes squeezed shut with tears rolling down the cheeks, shoulders shaking, one flipper rubbing the eye. The mouth stays a tiny closed trembling curved line the whole time, no open mouth, no teeth, no tongue, no dark mouth interior",
     "shy": "shy and blushing, both flippers covering the cheeks, head lowered, gentle sway left and right",
     "bored": "bored and fed up: the upper eyelids droop slowly until the eyes are HALF CLOSED (heavy lids halfway down, pupils still visible as a slit) and stay half closed, then lift again; head droops down, shoulders slump, a long slow sigh, mouth a small flat closed line. The eyes must NEVER be fully shut in this clip - half-lidded only",
+    "tiptoe": "doing rapid tiny tip-toe steps in place, alternating feet with light springy body bobs, shoulders relaxed, the head ornament swaying gently with a slight delay, happy focused expression, then returning smoothly to the starting pose",
+    "sidestep": "a quick playful side-feint: shoulders lead to one side, feet follow with two short side steps, body briefly swings back the other way, then returns to the centered pose and glances toward the camera; no overall horizontal travel",
+    "fanservice": "taking two tiny running steps toward the camera, stopping cleanly, doing a fast half-turn and returning to face the camera, whipping the head with the head ornament following, then giving a bright confident princess fan-service pose and returning to neutral; no large travel and no leaving the frame",
 }
 
 def gen(character, action, outdir):
