@@ -56,7 +56,7 @@ def compile_app(source, output, assembly_version, manifest):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("source", help="便携版目录，例如 dist/.../云朵桌宠-v2.0.0-pre-win-x64")
+    parser.add_argument("source", help="便携版目录，例如 dist/.../云朵桌宠-v2.0.0-win-x64")
     parser.add_argument("--out-dir", default="")
     args = parser.parse_args()
 

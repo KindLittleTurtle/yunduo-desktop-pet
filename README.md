@@ -1,36 +1,37 @@
 # 云朵 · 桌面宠物
 
-> A Windows desktop pet: an Electron transparent, always-on-top window that plays a 15-action, 24-frame Canvas sprite sheet.  
+> A cross-platform desktop pet: an Electron transparent, always-on-top window that plays a 16-action, 24-frame Canvas sprite sheet.  
 > The character is a stage mascot born at Guangzhou Song and Dance Theatre, based on the mascot of the 15th National Games of China, and its current operation and performance are handled by Guangzhou Culture Planning & Communication Co., Ltd.  
 > The artwork here is derived from the author's own photos of that costume, restyled with image models and animated with image-to-video; the shipped app runs offline and contains no model.  
 > Code is MIT; the character artwork is CC BY-NC-SA 4.0.
 
-「云朵」是以**中华人民共和国第十五届运动会吉祥物**为基础、在**广州歌舞剧院**诞生的舞台玩偶形象，目前的运营与演出由**广州文化策划传播有限公司**负责。本项目记录她走进 Windows 桌面的一次尝试：16 个动作、每个 24 帧，透明置顶窗口，可以拖动、缩放，单击摸头、双击跳跃，闲置时会自己演出。
+「云朵」是以**中华人民共和国第十五届运动会吉祥物**为基础、在**广州歌舞剧院**诞生的舞台玩偶形象，目前的运营与演出由**广州文化策划传播有限公司**负责。本项目记录她走进桌面的一次尝试：16 个动作、每个 24 帧，透明置顶窗口，可以拖动、缩放、聊天、办公和提醒，闲置时会自己演出。
 
 > **角色来源**：云朵的原型是第十五届全运会吉祥物（中华白海豚），舞台形象由广州歌舞剧院创作，当前的运营与演出由广州文化策划传播有限公司负责。本项目为个人爱好作品，与全运会组委会、广州歌舞剧院、广州文化策划传播有限公司均无隶属或合作关系；角色形象本身的相关权利归原权利方，本仓库只授权作者自行拍摄的照片与制作的图像素材，详见 [NOTICE](NOTICE) 与 [LICENSE-ASSETS.md](LICENSE-ASSETS.md)。
 
 ## 下载
 
-前往 [Releases](https://github.com/KindLittleTurtle/yunduo-desktop-pet/releases/tag/v1.3.0-pre)（pre-release）：
+前往 [Releases](https://github.com/KindLittleTurtle/yunduo-desktop-pet/releases/tag/v2.0.0)（prerelease）：
 
 | 文件 | 说明 |
 |---|---|
-| `yunduo-desktop-pet-v1.3.0-pre-win-x64.exe` | 单文件版，双击即用（首次启动解压约 2 秒） |
-| `yunduo-desktop-pet-v1.3.0-pre-win-x64.zip` | 便携版，解压后双击 `云朵桌宠.exe` |
+| `yunduo-desktop-pet-v2.0.0-win-x64-Setup.exe` | Windows 安装版，推荐普通用户使用 |
+| `yunduo-desktop-pet-2.0.0-win-x64.zip` | Windows 便携版，解压后双击 `云朵桌宠.exe` |
+| `yunduo-desktop-pet-2.0.0-linux-x64.AppImage` | Linux 便携包 |
+| `yunduo-desktop-pet-2.0.0-linux-x64.deb` | Debian/Ubuntu 安装包 |
+| `yunduo-desktop-pet-2.0.0-mac-x64.zip` | Intel Mac 未签名应用包 |
+| `yunduo-desktop-pet-2.0.0-mac-arm64.zip` | Apple Silicon Mac 未签名应用包 |
 
-两个都会在首次运行时准备运行时文件，**不需要安装 Node，也不需要联网**。
-
-> 当前下载区仍是 `v1.3.0-pre`。GitHub 自动更新、AI 个性化互动和固定 `app` 安装目录属于正在开发、将与 2.0 一起发布的功能。
+所有平台都不需要安装 Node.js。桌宠本身可离线运行；启用 GitHub 更新或 AI 互动时才访问网络。macOS 包未签名、未公证，首次打开可能需要右键选择“打开”。
 
 ## 非开发者：只看这一段
 
-1. 下载 `yunduo-desktop-pet-v1.3.0-pre-win-x64.exe`（单文件版，约 143 MB）。不需要安装 Node，不需要联网。
-2. 双击 `云朵桌宠.exe`。首次启动会先把运行时解压到 `%LOCALAPPDATA%\YunduoPet\1.3.0-pre\`，大约十几秒；之后再启动就很快。
+1. 下载 `yunduo-desktop-pet-v2.0.0-win-x64-Setup.exe`。安装时会出现一次 UAC 提示。
+2. 按安装向导选择目录。AI Key、日程与设置会保存在 `%LOCALAPPDATA%\YunduoPet\userdata`，覆盖升级不会丢失。
 3. 如果 Windows 弹出 SmartScreen 提示，点「更多信息」→「仍要运行」（exe 未做代码签名）。
 4. 退出：右键任务栏托盘里的云朵图标 →「退出 云朵」；右键宠物本体 →「退出」也可以。
 5. 移动：按住左键拖动。调大小、置顶、换动作：右键宠物或托盘图标。
-6. 想恢复初始状态或彻底删除：先托盘退出，再删掉 `%LOCALAPPDATA%\YunduoPet\1.3.0-pre\`。
-7. 不想用单文件版：下载便携版 zip，解压后双击文件夹里的 `云朵桌宠.exe`；数据在 `runtime\resources\app\userdata\`。
+6. 不想安装：下载 Windows 便携版 ZIP，解压后双击 `云朵桌宠.exe`。
 
 ## 演示
 
@@ -51,17 +52,17 @@
 - 画布按 `devicePixelRatio` 铺满窗口，逻辑坐标固定 192×208，高 DPI 屏幕不会发虚。
 - 两种发布形式：单文件 `云朵桌宠.exe`（首次启动自动解压运行时）与便携版 zip（解压即用）。
 - 默认运行时离线；GitHub 更新与 AI 互动均为可选功能，启用 AI 时才访问用户配置的 Responses 兼容 API。
-- 开发中：右键检查 GitHub Release，支持 SHA256 校验和国内镜像加速下载。
-- 开发中：可配置 Responses 兼容 API，让云朵根据点击、拖动、空闲状态和“正在用哪类软件”生成短句与动作；默认不读取屏幕、窗口标题、文件内容或键盘输入。
-- 开发中：AI 主动回应可配置为 1–30 分钟一次；默认在空闲约 1 分钟后、最短间隔 2 分钟触发。
-- 开发中：右键「和云朵聊天」支持连续对话和快捷办公提示。
-- 开发中：云朵可在桌面「云朵办公/日期」目录创建 Markdown、TXT、HTML、CSV，打开发布目录、HTTPS 链接或记事本/计算器等白名单程序。
-- 开发中：支持持久化日程提醒、每天/工作日/每周重复、提前提醒、系统通知和可选开机启动。
-- 开发中：聊天支持最多 3 次连续工具调用；可读取系统运行状态，并在用户明确要求时读写剪贴板。
-- 开发中：点击主动回应气泡可直接进入聊天并延续刚才的话题。
-- 开发中：聊天窗常驻 AI 生成说明与隐私说明；对话默认只在本次运行内保存。
-- 开发中：提供 Windows/Linux 本地构建与 macOS 交叉 ZIP 打包配置；不使用 GitHub Actions。
-- 开发中：提供标准 Windows 安装包，包含安装目录、桌面/开始菜单快捷方式、应用和功能登记与卸载器。
+- 右键检查 GitHub Release，支持 SHA256 校验和国内镜像加速下载。
+- 可配置 Responses 兼容 API，让云朵根据点击、拖动、空闲状态和“正在用哪类软件”生成短句与动作；默认不读取屏幕、窗口标题、文件内容或键盘输入。
+- AI 主动回应可配置为 1–30 分钟一次；默认在空闲约 1 分钟后、最短间隔 2 分钟触发。
+- 右键「和云朵聊天」支持连续对话和快捷办公提示。
+- 云朵可在桌面「云朵办公/日期」目录创建 Markdown、TXT、HTML、CSV，打开发布目录、HTTPS 链接或记事本/计算器等白名单程序。
+- 支持持久化日程提醒、每天/工作日/每周重复、提前提醒、系统通知和可选开机启动。
+- 聊天支持最多 3 次连续工具调用；可读取系统运行状态，并在用户明确要求时读写剪贴板。
+- 点击主动回应气泡可直接进入聊天并延续刚才的话题。
+- 聊天窗常驻 AI 生成说明与隐私说明；对话默认只在本次运行内保存。
+- 提供 Windows/Linux 本地构建与 macOS 交叉 ZIP 打包配置；不使用 GitHub Actions。
+- 提供标准 Windows 安装包，包含安装目录、桌面/开始菜单快捷方式、应用和功能登记与卸载器。
 
 | 操作 | 反应 |
 | --- | --- |
@@ -81,23 +82,22 @@
 
 ### 使用发布版（推荐）
 
-发布包有两种形式，任选其一：
+Windows 发布包提供安装版和便携版：
 
-- 单文件版 `yunduo-desktop-pet-v1.3.0-pre-win-x64.exe`：推荐给普通用户。双击即用，首次启动解压到 `%LOCALAPPDATA%\YunduoPet\1.3.0-pre\`。
-- 便携版 `云朵桌面宠物-v1.0-win-x64.zip`：解压到任意目录，双击 `云朵桌宠.exe`。运行时、程序与数据都在该目录内，方便整体拷走。
+- `yunduo-desktop-pet-v2.0.0-win-x64-Setup.exe`：推荐给普通用户。安装到 `C:\Program Files\YunduoPet`，创建桌面和开始菜单快捷方式，可从“应用和功能”卸载。
+- `yunduo-desktop-pet-2.0.0-win-x64.zip`：解压到任意目录，双击 `云朵桌宠.exe`。
 
 便携版解压后的结构：
 
 ```
-云朵桌面宠物\
-├─ 云朵.exe            启动器（无控制台窗口，带图标）
-├─ runtime\            Electron 运行时 + 程序本体 + 素材
-└─ 使用说明.txt
+云朵桌宠\
+├─ 云朵桌宠.exe
+├─ resources\
+│  └─ app.asar       程序、角色素材与页面
+└─ Electron 运行时文件
 ```
 
-单文件版首次运行后，会在 `%LOCALAPPDATA%\YunduoPet\1.3.0-pre\` 下生成同样的 `electron.exe` 与 `resources\app\`（数据和设置在其下的 `userdata\`）。
-
-便携版整个文件夹可以直接拷到另一台 Windows 电脑上运行；单文件版把 exe 拷走即可。两种方式都不需要安装 Node，也不需要联网。
+安装版和便携版都把设置、AI 配置与日程保存在 `%LOCALAPPDATA%\YunduoPet\userdata`，覆盖升级不会丢失。两种方式都不需要安装 Node.js；桌宠可离线运行。
 
 ### 从源码运行
 
@@ -287,4 +287,4 @@ python tools\build_sprites.py yunduo tmp\frames\yunduo pets\yunduo\assets --cols
 - 运行时：[Electron](https://www.electronjs.org/) 与 Chromium。
 - 角色「云朵」的实拍照片、定妆图与动作素材由作者龟瞳（KindLittleTurtle）拍摄/制作。
 
-版本：v1.3.0-pre（2026-12-07）。变更记录见 [CHANGELOG.md](CHANGELOG.md)；复刻过程与踩坑见 [分析报告.md](分析报告.md)。
+版本：v2.0.0（2026-12-08，GitHub prerelease）。变更记录见 [CHANGELOG.md](CHANGELOG.md)；复刻过程与踩坑见 [分析报告.md](分析报告.md)。

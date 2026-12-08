@@ -17,7 +17,7 @@ using System.Windows.Forms;
 static class Program
 {
     const string AppName = "云朵桌宠";
-    const string AppVersion = "2.0.0-pre";
+    const string AppVersion = "2.0.0";
     const string InstallDirName = "app";
     static readonly byte[] Magic = Encoding.ASCII.GetBytes("YDPETv1!");
     static string lastError = "";
