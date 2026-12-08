@@ -19,7 +19,8 @@ FOOT_Y = 200.0
 
 # 动作语义上的特殊处理
 KEEP_ALL_FRAMES = {"sleep"}   # 睡觉要保留"躺下"的宽扁帧，不能被离群帧过滤掉
-ANCHOR_X = {"run"}            # 原地跑只保留上下起伏，锁住整只角色左右漂移
+ANCHOR_X = {"run"}
+LIFT_BOOST = {"jump": 1.8}   # 跳跃的离地幅度在合成时放大（AI 生成的抬升偏小）            # 原地跑只保留上下起伏，锁住整只角色左右漂移
 
 
 def load_frames(d):
@@ -132,7 +133,8 @@ def _alpha_metrics(im):
             "bbox_bottom": float(ys.max())}
 
 
-def pack_character(char, frames_root, out_dir, actions, cols=16, ref_action="idle", motion=True, bbox_baseline=()):
+def pack_character(char, frames_root, out_dir, actions, cols=16, ref_action="idle", motion=True,
+                   bbox_baseline=(), side_actions=(), side_sx=1.0, side_sy=1.0):
     os.makedirs(out_dir, exist_ok=True)
     sheet_rows = []
     manifest = {"cell": {"w": CELL_W, "h": CELL_H}, "actions": {}, "order": []}
@@ -189,7 +191,9 @@ def pack_character(char, frames_root, out_dir, actions, cols=16, ref_action="idl
             crop = im.crop(b)
             m = max(mass(im), 1.0)
             scale = calib * (target_mass / m) ** 0.5 if target_mass else 186.0 / max(float(b[3] - b[1]), 1.0)
-            nw, nh = max(1, round(crop.width * scale)), max(1, round(crop.height * scale))
+            _sx = side_sx if action in side_actions else 1.0
+            _sy = side_sy if action in side_actions else 1.0
+            nw, nh = max(1, round(crop.width * scale * _sx)), max(1, round(crop.height * scale * _sy))
             items.append([crop, nw, nh, _alpha_metrics(im)])
 
         cells = []
@@ -214,9 +218,12 @@ def pack_character(char, frames_root, out_dir, actions, cols=16, ref_action="idl
                 dx = (mt["cx"] - ref_cx)
                 dy = 0.0
             else:
-                # 奔跑要像原地跑：保留脚底/身体的上下起伏，但不让整体横向漂移。
-                dx = 0.0 if action in ANCHOR_X else (mt["cx"] - ref_cx)
-                dy = (mt["foot"] - ref_foot)
+                # 奔跑要像原地跑：每帧重心对齐到统一锚点，只保留上下起伏。
+                if action in ANCHOR_X:
+                    dx = -(mt["cx"] - ref_cx)
+                else:
+                    dx = (mt["cx"] - ref_cx)
+                dy = (mt["foot"] - ref_foot) * LIFT_BOOST.get(action, 1.0)
             raw.append([crop, nw, nh, dx, dy])
 
         # 统一收缩系数：保证"最高的一帧 + 最大上抬"和"最宽的一帧 + 最大横移"都塞得进格子
@@ -236,8 +243,10 @@ def pack_character(char, frames_root, out_dir, actions, cols=16, ref_action="idl
             nw, nh = max(1, round(nw * k)), max(1, round(nh * k))
             crop = crop.resize((nw, nh), Image.LANCZOS)
             cell = Image.new("RGBA", (CELL_W, CELL_H), (0, 0, 0, 0))
-            x = round(CELL_W / 2 + dx * k - nw / 2)
-            y = round(FOOT_Y + dy * k - nh)
+            _kx = side_sx if action in side_actions else 1.0
+            _ky = side_sy if action in side_actions else 1.0
+            x = round(CELL_W / 2 + dx * k * _kx - nw / 2)
+            y = round(FOOT_Y + dy * k * _ky - nh)
             x = min(max(x, 1), CELL_W - nw - 1)
             y = min(max(y, 1), CELL_H - nh - 1)
             cell.alpha_composite(crop, (x, y))
@@ -267,7 +276,10 @@ def pack_character(char, frames_root, out_dir, actions, cols=16, ref_action="idl
         manifest["actions"][action] = {
             "row": ai,
             "frames": len(cells),
-            "durationMs": 2400 if action in ("idle", "sleep") else 1600,
+            "durationMs": (2400 if action in ("idle", "sleep")
+                           else 2600 if action == "burst"
+                           else 2200 if action in ("spin", "fanservice", "surprised")
+                           else 1600),
         }
         sheet_rows.append(cells)
         print(f"{action}: {len(cells)} frames, scale {scale:.3f}")
@@ -299,6 +311,10 @@ if __name__ == "__main__":
     ap.add_argument("--no-motion", action="store_true", help="关掉位移保留（默认保留）")
     ap.add_argument("--ref", default="idle")
     ap.add_argument("--bbox-baseline", default="", help="逗号分隔的动作，用轮廓下沿当基线（躺姿用）")
+    ap.add_argument("--side-actions", default="run,sidestep,tiptoe", help="按侧视参考生成的动作，做头身比补偿")
+    ap.add_argument("--side-sx", type=float, default=1.06, help="侧向动作横向倍率（放大头宽）")
+    ap.add_argument("--side-sy", type=float, default=0.98, help="侧向动作纵向倍率（压低身高）")
+
     a = ap.parse_args()
     SAT = a.sat          # 模块级作用域，直接赋值即可（加 global 会被判「先赋值后声明」）
     CON = a.contrast
@@ -306,4 +322,6 @@ if __name__ == "__main__":
         [d for d in os.listdir(a.frames_root) if os.path.isdir(os.path.join(a.frames_root, d))])
     pack_character(a.char, a.frames_root, a.out_dir, acts, cols=a.cols, ref_action=a.ref,
                    motion=not a.no_motion,
-                   bbox_baseline=[x for x in a.bbox_baseline.split(",") if x])
+                   bbox_baseline=[x for x in a.bbox_baseline.split(",") if x],
+                   side_actions=[x for x in a.side_actions.split(",") if x],
+                   side_sx=a.side_sx, side_sy=a.side_sy)

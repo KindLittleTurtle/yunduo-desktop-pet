@@ -43,3 +43,8 @@ tools/video/
 
 # 交接手册（仅本机，不进仓库）
 交接手册.md
+
+# 跳跳（Tauri）构建产物
+pets/tiaotiao/dist/
+pets/tiaotiao/src-tauri/target/
+pets/tiaotiao/node_modules/

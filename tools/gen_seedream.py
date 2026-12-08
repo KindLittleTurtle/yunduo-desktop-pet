@@ -41,7 +41,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--identity", required=True)
     parser.add_argument("--style")
-    parser.add_argument("--support")
+    parser.add_argument("--support", action="append")
     parser.add_argument("--prompt", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--size", default="2K")
@@ -51,7 +51,7 @@ def main():
     base = os.environ.get("ARK_BASE", "https://ark.cn-beijing.volces.com/api/v3").rstrip("/")
     key = os.environ["ARK_KEY"]
     model = os.environ["ARK_IMAGE_MODEL"]
-    images = [args.identity, args.style, args.support]
+    images = [args.identity, args.style, *(args.support or [])]
     image_payload = [image_data_uri(path) for path in images if path]
     body = {
         "model": model,
