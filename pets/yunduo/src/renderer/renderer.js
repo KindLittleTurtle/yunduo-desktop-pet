@@ -126,15 +126,22 @@ function draw(now) {
     const span = spanOf(st);
     playPos += 1;
     if (playPos >= span) {
-      playPos = 0;
       if (!st.loop && !dragging) {
         frameIndex = st.frames - 1;
-        nextFrameAt = now + st.durations[st.durations.length - 1];
+        if (transientUntil && now < transientUntil) {
+          // 一次性动作播完后保持末帧，直到 transientMs 的最短展示时间结束。
+          nextFrameAt = transientUntil;
+          drawCurrent(st);
+          requestAnimationFrame(draw);
+          return;
+        }
+        playPos = 0;
         drawCurrent(st);
         setState('idle');
         requestAnimationFrame(draw);
         return;
       }
+      playPos = 0;
     }
     frameIndex = frameAt(st, playPos);
     nextFrameAt = now + st.durations[frameIndex % st.durations.length];
@@ -195,7 +202,7 @@ function updateDragState(event) {
 
 let downPoint = null;     // 按下时的屏幕坐标，用来判断是「点击」还是「拖拽」
 let dragStarted = false;  // 真正开始拖动后才通知主进程移动窗口
-let lastClickAt = 0;      // 上一次点击时间，用于自己判定双击
+let lastClickAt = -Infinity;  // 上一次点击时间；-Infinity 表示尚未点击
 
 canvas.addEventListener('pointerdown', (event) => {
   if (event.button !== 0) return;
@@ -240,6 +247,7 @@ async function finishDrag(event) {
     await window.petApp.endDrag();
     setState('idle');
     scheduleAuto();
+    window.petApp.notifyInteraction('drag-end');
     return;
   }
 
@@ -247,15 +255,17 @@ async function finishDrag(event) {
   const now = performance.now();
   const quick = now - pointerDownAt < 400;
   if (quick && now - lastClickAt < 360) {
-    lastClickAt = 0;
+    lastClickAt = -Infinity;
     setState('jump', 1200);
     scheduleAuto();
+    window.petApp.notifyInteraction('double-click');
     return;
   }
-  lastClickAt = quick ? now : 0;
+  lastClickAt = quick ? now : -Infinity;
   if (quick) setState(states.pat ? 'pat' : 'wave', 1400);
   else setState('idle');
   scheduleAuto();
+  if (quick) window.petApp.notifyInteraction('click');
 }
 
 canvas.addEventListener('pointerup', finishDrag);

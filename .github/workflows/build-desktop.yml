@@ -1,0 +1,154 @@
+name: Build Desktop Packages
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - "ci/**"
+    paths:
+      - ".github/workflows/build-desktop.yml"
+      - "pets/yunduo/**"
+      - "tools/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-build-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: pets/yunduo
+
+jobs:
+  verify:
+    name: Verify portable modules
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pets/yunduo/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Windows integration tests
+        shell: pwsh
+        run: |
+          npm run test:windows
+          pwsh ../../tools/test_update_apply.ps1
+
+  windows:
+    name: Windows x64
+    needs: verify
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pets/yunduo/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build NSIS and portable ZIP
+        run: npm run dist:win
+
+      - name: Build UAC Setup
+        working-directory: .
+        run: python tools/make_installer.py dist/electron-builder/win-unpacked --out-dir ci-artifacts/windows
+
+      - name: Upload Windows packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: yunduo-windows-x64
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            dist/electron-builder/*.exe
+            dist/electron-builder/*.zip
+            ci-artifacts/windows/*.exe
+            ci-artifacts/windows/Setup-SHA256.txt
+
+  macos:
+    name: macOS universal
+    needs: verify
+    runs-on: macos-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pets/yunduo/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run portable module tests
+        run: npm run test:portable
+
+      - name: Build unsigned universal DMG and ZIP
+        run: npm run dist:mac:universal
+
+      - name: Upload macOS packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: yunduo-macos-universal
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            dist/electron-builder/*.dmg
+            dist/electron-builder/*.zip
+
+  linux:
+    name: Linux x64
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pets/yunduo/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run portable module tests
+        run: npm run test:portable
+
+      - name: Build AppImage and DEB
+        run: npm run dist:linux
+
+      - name: Upload Linux packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: yunduo-linux-x64
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            dist/electron-builder/*.AppImage
+            dist/electron-builder/*.deb

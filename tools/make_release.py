@@ -1,16 +1,14 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""一键产出 v1.3.0-pre 的发布物。
+"""按 pets/yunduo/package.json 的版本产出本地发布物。
 
-产物（都在 dist/release/ 下）：
-  云朵桌宠-v1.3.0-pre-win-x64/          便携版目录（双击 云朵桌宠.exe）
-  云朵桌宠-v1.3.0-pre-win-x64.zip       便携版压缩包
-  云朵桌宠-v1.3.0-pre-win-x64.exe       单文件版（首次运行自动解压到 %LOCALAPPDATA%\\YunduoPet）
+默认产物在 dist/release/，可通过 YUNDUO_RELEASE_OUT 指定独立目录。
 
 单文件版 = dist/_stub.exe + zip 载荷 + 16 字节尾标（int64 长度 + 魔数 YDPETv1!）,
 解压逻辑在 tools/launcher/Launcher.cs。
 """
 import hashlib
+import json
 import os
 import shutil
 import struct
@@ -21,15 +19,21 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # D:/dsh/桌宠
 PET = os.path.join(ROOT, "pets", "yunduo")
 RUNTIME = os.path.join(ROOT, "runtime", "electron")
-STUB = os.path.join(ROOT, "dist", "_stub.exe")
-OUT = os.path.join(ROOT, "dist", "release")
+LAUNCHER = os.path.join(ROOT, "tools", "launcher", "Launcher.cs")
+with open(os.path.join(PET, "package.json"), encoding="utf-8") as _package_file:
+    VER = str(json.load(_package_file)["version"])
+BUILD = os.path.join(ROOT, "dist", "_build", VER)
+STUB = os.path.join(BUILD, "_stub.exe")
+PAYLOAD = os.path.join(BUILD, "_payload.zip")
+STAGE = os.path.join(BUILD, "_single_stage")
+OUT = os.path.abspath(os.environ.get("YUNDUO_RELEASE_OUT", os.path.join(ROOT, "dist", "release")))
 CSC = r"C:/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
 PY = sys.executable
 
-VER = "1.3.0-pre"
 NAME = "云朵桌宠"
 FOLDER = f"{NAME}-v{VER}-win-x64"
 ICON = os.path.join(ROOT, "tmp", "_pkg", "pet.ico")
+ASSEMBLY_VERSION = ".".join(VER.split("-", 1)[0].split(".")[:3] + ["0"])
 
 PORTABLE_LAUNCHER = r"""
 using System;
@@ -39,8 +43,8 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("云朵桌宠")]
 [assembly: System.Reflection.AssemblyProduct("云朵桌宠")]
-[assembly: System.Reflection.AssemblyFileVersion("1.3.0.0")]
-[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("__ASSEMBLY_VERSION__")]
+[assembly: System.Reflection.AssemblyVersion("__ASSEMBLY_VERSION__")]
 
 static class Launcher
 {
@@ -76,12 +80,16 @@ README = f"""云朵桌宠  v{VER}  （Windows x64 · 免安装）
 · 按住左键拖动：把它拎着走（会切「被拎起」动作）。
 · 左键单击：摸摸头。左键双击：跳一下。
 · 右键屏幕右下角托盘里的小云朵：调大小(0.75~2×) / 显示隐藏 / 退出。
+· 右键菜单「检查更新」：获取 GitHub 最新 Release，可选国内镜像下载并自动替换。
+· 右键菜单「AI 互动设置」：可选接入 Responses 兼容 API；默认不读取屏幕、窗口标题或键鼠内容。
+· 右键菜单「和云朵聊天」：连续对话，并可让云朵在桌面「云朵办公」目录生成简单文档或表格。
+· 右键菜单「日程与系统」：管理持久化提醒，可选择随 Windows 启动。
 · 首次启动 Windows 可能弹 SmartScreen，点「更多信息 → 仍要运行」。
 
-【15 个动作】
+【16 个动作】
 idle 待机 / wave 挥手 / run 奔跑 / drag 被拎起 / pat 摸头 / jump 跳跃 /
 laugh 大笑 / angry 生气 / surprised 惊讶 / cry 哭 / shy 害羞 / sad 难过 /
-bored 发呆 / sleep 睡觉 / think 思考
+burst 泪崩 / bored 发呆 / sleep 睡觉 / think 思考
 
 【文件说明】
 runtime\\         Electron 运行时 + 程序本体（别删）
@@ -165,7 +173,7 @@ def build_portable():
 
     cs = os.path.join(ROOT, "tmp", "_pkg", "portable_launcher.cs")
     with open(cs, "w", encoding="utf-8") as f:
-        f.write(PORTABLE_LAUNCHER)
+        f.write(PORTABLE_LAUNCHER.replace("__ASSEMBLY_VERSION__", ASSEMBLY_VERSION))
     exe = os.path.join(folder, f"{NAME}.exe")
     r = run([CSC, "/nologo", "/target:winexe", "/optimize+",
              "/r:System.Windows.Forms.dll", "/r:System.dll",
@@ -187,15 +195,13 @@ def build_portable():
 
 
 def build_single():
-    if not os.path.isfile(STUB):
-        raise SystemExit("缺少 dist/_stub.exe（先编译 Launcher.cs）")
-    stage = os.path.join(ROOT, "dist", "_single_stage")
+    stage = STAGE
     if os.path.isdir(stage):
         shutil.rmtree(stage)
     os.makedirs(stage)
     rt = build_runtime(stage)
 
-    payload = os.path.join(ROOT, "dist", "_payload.zip")
+    payload = PAYLOAD
     if os.path.exists(payload):
         os.remove(payload)
     # 载荷根目录就是 runtime 的内容（electron.exe 在根上）
@@ -220,9 +226,22 @@ def build_single():
     return exe
 
 
+def build_stub():
+    os.makedirs(BUILD, exist_ok=True)
+    r = run([CSC, "/nologo", "/target:winexe", "/optimize+",
+             "/r:System.Windows.Forms.dll", "/r:System.dll",
+             "/r:System.IO.Compression.dll", "/r:System.IO.Compression.FileSystem.dll",
+             "/win32icon:" + ICON, "/out:" + STUB, LAUNCHER],
+            capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit("csc 编译单文件启动器失败: " + (r.stdout or "") + (r.stderr or ""))
+    print("single-file stub", os.path.getsize(STUB), "bytes")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     folder, zpath = build_portable()
+    build_stub()
     exe = build_single()
 
     lines = [f"# {NAME} v{VER} 发布物", ""]

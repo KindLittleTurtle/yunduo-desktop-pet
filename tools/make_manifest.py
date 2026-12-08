@@ -10,7 +10,7 @@ META = {
     # transient = 一次性动作播几轮（这里统一给两轮，单击/双击时能看清动作）。
     "idle":       dict(label="待机",   total=2400, loop=True,  auto=False, weight=0, menu=False, transient=0),
     "wave":       dict(label="挥手",   total=1000, loop=False, auto=True,  weight=3, menu=True,  transient=2000),
-    "run":        dict(label="奔跑",   total=1000,  loop=True,  auto=True,  weight=2, menu=True,  transient=0),
+    "run":        dict(label="奔跑",   total=1000,  loop=True,  auto=True,  weight=2, menu=True,  transient=3000, pingpong=False),
     "drag":       dict(label="被拎起", total=1000, loop=True,  auto=False, weight=0, menu=False, transient=0),
     "pat":        dict(label="摸摸头", total=1000, loop=False, auto=True,  weight=2, menu=True,  transient=2000),
     "jump":       dict(label="跳跃",   total=1000, loop=False, auto=True,  weight=2, menu=True,  transient=2000),
@@ -85,8 +85,9 @@ for act in order:
     m = META[act.split("-")[0]] if act.split("-")[0] in META else META[act]
     durs = durations(n, m["total"] * a.dur_scale)
     seam, adj, ratio = loop_seam(a.assets_dir, asset_act, n)
-    # 循环动作里接缝明显（>2.5 倍相邻帧差）的，播放时用 pingpong 往返，接缝天然为 0
-    pingpong = bool(m["loop"] and ratio > 2.5)
+    # 循环动作里接缝明显（>2.5 倍相邻帧差）的，播放时用 pingpong 往返，接缝天然为 0。
+    # 有明确前进方向的奔跑不能倒放，由 META.pingpong=False 显式禁止。
+    pingpong = bool(m["loop"] and m.get("pingpong", ratio > 2.5))
     rows.append({
         "id": act, "label": m["label"], "row": len(rows), "frames": n,
         "durations": durs, "loop": m["loop"], "pingpong": pingpong,

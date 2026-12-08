@@ -17,7 +17,9 @@ CON = 1.0
 FOOT_Y = 200.0
 
 
+# 动作语义上的特殊处理
 KEEP_ALL_FRAMES = {"sleep"}   # 睡觉要保留"躺下"的宽扁帧，不能被离群帧过滤掉
+ANCHOR_X = {"run"}            # 原地跑只保留上下起伏，锁住整只角色左右漂移
 
 
 def load_frames(d):
@@ -212,7 +214,8 @@ def pack_character(char, frames_root, out_dir, actions, cols=16, ref_action="idl
                 dx = (mt["cx"] - ref_cx)
                 dy = 0.0
             else:
-                dx = (mt["cx"] - ref_cx)
+                # 奔跑要像原地跑：保留脚底/身体的上下起伏，但不让整体横向漂移。
+                dx = 0.0 if action in ANCHOR_X else (mt["cx"] - ref_cx)
                 dy = (mt["foot"] - ref_foot)
             raw.append([crop, nw, nh, dx, dy])
 

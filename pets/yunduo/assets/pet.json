@@ -122,13 +122,13 @@
         73
       ],
       "loop": true,
-      "pingpong": true,
+      "pingpong": false,
       "cycleMs": 1000,
-      "seamRatio": 3.44,
+      "seamRatio": 0.7,
       "auto": true,
       "autoWeight": 2,
       "menu": true,
-      "transientMs": 0,
+      "transientMs": 3000,
       "mirror": false
     },
     {

@@ -2,7 +2,8 @@
 //
 // 结构：本程序（stub.exe）+ payload.zip + 16 字节尾标，拼成一个大 exe。
 //       尾标格式：8 字节小端 int64（zip 长度）+ 8 字节魔数 "YDPETv1!"
-// 运行：首次运行时把尾部 zip 解压到 <根>\1.3.0-pre\，然后带 --no-sandbox 启动 electron.exe。
+// 运行：首次运行时把尾部 zip 解压到 <根>\app\，然后带 --no-sandbox 启动 electron.exe。
+//       使用固定安装目录，后续版本原位更新，避免按版本号重复解压整套 runtime。
 //       根目录按 LocalAppData → exe 同目录 → 用户目录 → TEMP 依次尝试，取第一个可写的。
 //       载荷直接以子流方式从自身读取，不再落盘一份临时 zip（避免 %TEMP% 权限问题）。
 using System;
@@ -16,7 +17,8 @@ using System.Windows.Forms;
 static class Program
 {
     const string AppName = "云朵桌宠";
-    const string Ver = "1.3.0-pre";
+    const string AppVersion = "2.0.0-pre";
+    const string InstallDirName = "app";
     static readonly byte[] Magic = Encoding.ASCII.GetBytes("YDPETv1!");
     static string lastError = "";
 
@@ -145,7 +147,7 @@ static class Program
             CleanDir(dir);
             using (var zip = OpenPayload(out keep))
                 ZipFileExtensions.ExtractToDirectory(zip, dir);
-            File.WriteAllText(marker, Ver + " " + DateTime.Now.ToString("s"));
+            File.WriteAllText(marker, AppVersion + " " + DateTime.Now.ToString("s"));
             return true;
         }
         catch (Exception ex)
@@ -201,6 +203,54 @@ static class Program
         try { MessageBox.Show(text, AppName, MessageBoxButtons.OK, icon); } catch { }
     }
 
+    static void CopyDirectoryTree(string source, string destination)
+    {
+        Directory.CreateDirectory(destination);
+        foreach (string file in Directory.GetFiles(source))
+            File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), true);
+        foreach (string dir in Directory.GetDirectories(source))
+            CopyDirectoryTree(dir, Path.Combine(destination, Path.GetFileName(dir)));
+    }
+
+    // 只清理本应用专用安装根下、带完整 Electron 结构的旧版本目录。
+    // 先把旧 userdata 迁移到固定 app 目录；更新产生的 .backup- 目录保留用于回滚。
+    static void CleanupLegacyInstalls(string root, string currentDir)
+    {
+        try
+        {
+            foreach (string dir in Directory.GetDirectories(root))
+            {
+                if (string.Equals(dir, currentDir, StringComparison.OrdinalIgnoreCase)) continue;
+                string leaf = Path.GetFileName(dir);
+                if (leaf.IndexOf(".backup-", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                if (!File.Exists(Path.Combine(dir, ".ready"))) continue;
+                if (!File.Exists(Path.Combine(dir, "electron.exe"))) continue;
+                if (!Directory.Exists(Path.Combine(dir, "resources", "app"))) continue;
+
+                try
+                {
+                    string oldData = Path.Combine(dir, "resources", "app", "userdata");
+                    string newData = Path.Combine(currentDir, "resources", "app", "userdata");
+                    if (Directory.Exists(oldData) && !Directory.Exists(newData))
+                    {
+                        CopyDirectoryTree(oldData, newData);
+                        Log("migrated userdata from " + dir);
+                    }
+                    Directory.Delete(dir, true);
+                    Log("removed legacy install " + dir);
+                }
+                catch (Exception ex)
+                {
+                    Log("legacy install kept " + dir + " (" + ex.Message + ")");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log("legacy cleanup skipped (" + ex.Message + ")");
+        }
+    }
+
     [STAThread]
     static void Main(string[] args)
     {
@@ -240,7 +290,7 @@ static class Program
         try
         {
             string root = HomeRoot();
-            string dir = Path.Combine(root, Ver);
+            string dir = Path.Combine(root, InstallDirName);
             string marker = Path.Combine(dir, ".ready");
             bool firstRun = !File.Exists(marker);
             Log("root=" + root + " dir=" + dir + " firstRun=" + firstRun);
@@ -271,6 +321,8 @@ static class Program
                 return;
             }
 
+            CleanupLegacyInstalls(root, dir);
+
             var psi = new ProcessStartInfo(exe)
             {
                 UseShellExecute = false,
@@ -294,7 +346,8 @@ static class Program
                     "· 左键单击：摸摸头\n" +
                     "· 左键双击：跳一下\n" +
                     "· 右键屏幕右下角托盘里的小图标：调大小 / 显示隐藏 / 退出\n\n" +
-                    "想彻底删除：先托盘退出，再删掉这个目录\n" + dir,
+                    "想彻底删除：先托盘退出，再删掉这个目录\n" + dir +
+                    "\n\n如果不再需要下载的单文件 EXE，可以删除它以释放约 150 MB 空间。",
                     MessageBoxIcon.Information);
             }
         }

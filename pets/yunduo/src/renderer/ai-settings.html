@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self';">
+  <title>云朵 AI 互动</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: #181b24;
+      color: #f2f4fa;
+      font-family: "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+    }
+    body { padding: 22px 24px 24px; }
+    h1 { margin: 0; font-size: 20px; }
+    .sub { margin: 7px 0 18px; color: #9da6ba; font-size: 12px; line-height: 1.55; }
+    .field-hint { margin-top: -3px; color: #8f99ad; font-size: 11px; line-height: 1.4; }
+    .field-hint.empty { color: #ffb07e; }
+    .grid { display: grid; gap: 13px; }
+    label { display: grid; gap: 6px; color: #c8cedd; font-size: 12px; }
+    input[type="url"], input[type="text"], input[type="password"] {
+      width: 100%;
+      height: 36px;
+      border: 1px solid rgba(255,255,255,.14);
+      border-radius: 9px;
+      outline: none;
+      padding: 0 11px;
+      background: rgba(255,255,255,.065);
+      color: #f6f7fb;
+      font: inherit;
+      font-size: 13px;
+    }
+    input:focus { border-color: rgba(255,143,186,.8); box-shadow: 0 0 0 3px rgba(255,143,186,.12); }
+    .checks { display: grid; gap: 9px; margin: 2px 0; }
+    .check {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      color: #d9deea;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .check input { margin-top: 2px; accent-color: #ff86b5; }
+    .privacy {
+      border: 1px solid rgba(123,194,255,.18);
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: rgba(86,154,220,.08);
+      color: #aebbd2;
+      font-size: 11px;
+      line-height: 1.55;
+    }
+    .status { min-height: 18px; color: #ffb0cb; font-size: 12px; }
+    .buttons { display: flex; justify-content: flex-end; gap: 9px; margin-top: 2px; }
+    button {
+      border: 1px solid rgba(255,255,255,.14);
+      border-radius: 9px;
+      padding: 8px 16px;
+      background: rgba(255,255,255,.08);
+      color: #edf0f7;
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button.primary { border-color: transparent; background: linear-gradient(135deg,#ff78ae,#ff9fc6); color: #421a2d; font-weight: 700; }
+    button:hover { filter: brightness(1.08); }
+    button:disabled { cursor: default; opacity: .55; }
+  </style>
+</head>
+<body>
+  <h1>云朵 · AI 互动</h1>
+  <div class="sub">接入 OpenAI Responses 兼容 API。密钥使用 Windows DPAPI 加密保存，不写入角色资料。</div>
+  <div class="grid">
+    <label>
+      API 地址
+      <input id="baseUrl" type="url" placeholder="https://api.deepseek.com">
+    </label>
+    <label>
+      模型名
+      <input id="model" type="text" placeholder="例如：deepseek-flash（示例，不是当前值）">
+    </label>
+    <div class="field-hint" id="modelHint"></div>
+    <label>
+      用户昵称（可选）
+      <input id="userName" type="text" maxlength="24" placeholder="留空时称呼“你”">
+    </label>
+    <label>
+      API Key
+      <input id="apiKey" type="password" autocomplete="off" placeholder="留空表示保留已保存密钥">
+    </label>
+    <div class="checks">
+      <label class="check"><input id="enabled" type="checkbox">启用 AI 个性化互动</label>
+      <label class="check"><input id="shareContext" type="checkbox">让云朵知道你正在用哪类软件（例如：写代码、看网页、聊天）</label>
+      <label class="check"><input id="proactive" type="checkbox">用户空闲时偶尔主动说一句话</label>
+      <label>
+        主动回应最短间隔（分钟）
+        <input id="proactiveMinutes" type="number" min="1" max="30" step="1" value="2">
+      </label>
+      <label class="check"><input id="clearKey" type="checkbox">清除已保存的 API Key</label>
+    </div>
+    <div class="privacy">开启后，云朵不会看到窗口标题、文件内容、截图或键盘输入。每次 AI 请求最多会带上：你刚才做了什么、当前时间、离开电脑多久、正在用哪类软件。</div>
+    <div class="status" id="status"></div>
+    <div class="buttons">
+      <button id="test" type="button">测试连接</button>
+      <button id="save" class="primary" type="button">保存</button>
+    </div>
+  </div>
+  <script src="./ai-settings.js"></script>
+</body>
+</html>

@@ -22,5 +22,37 @@ contextBridge.exposeInMainWorld('petApp', {
     const listener = (_event, settings) => callback(settings);
     ipcRenderer.on('settings-updated', listener);
     return () => ipcRenderer.removeListener('settings-updated', listener);
-  }
+  },
+  onUpdateStatus: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('update-status', listener);
+    return () => ipcRenderer.removeListener('update-status', listener);
+  },
+  cancelUpdate: () => {
+    ipcRenderer.send('update:cancel');
+  },
+  notifyInteraction: (type) => {
+    ipcRenderer.send('pet:interaction', type);
+  },
+  onSpeechText: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('speech-text', listener);
+    return () => ipcRenderer.removeListener('speech-text', listener);
+  },
+  continueSpeechTopic: () => ipcRenderer.invoke('speech:continue-topic'),
+  getAiSettings: () => ipcRenderer.invoke('ai:get-settings'),
+  saveAiSettings: (payload) => ipcRenderer.invoke('ai:save-settings', payload),
+  testAiConnection: (payload) => ipcRenderer.invoke('ai:test', payload),
+  getChatHistory: () => ipcRenderer.invoke('chat:get-history'),
+  sendChatMessage: (text) => ipcRenderer.invoke('chat:send', text),
+  clearChatHistory: () => ipcRenderer.invoke('chat:clear'),
+  openChatOutput: (filePath) => ipcRenderer.invoke('chat:open-output', filePath),
+  onChatHistoryUpdated: (callback) => {
+    const listener = (_event, history) => callback(history);
+    ipcRenderer.on('chat-history-updated', listener);
+    return () => ipcRenderer.removeListener('chat-history-updated', listener);
+  },
+  listSchedules: () => ipcRenderer.invoke('schedule:list'),
+  createSchedule: (payload) => ipcRenderer.invoke('schedule:create', payload),
+  cancelSchedule: (id) => ipcRenderer.invoke('schedule:cancel', id)
 });

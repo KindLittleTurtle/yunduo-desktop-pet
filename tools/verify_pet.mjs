@@ -20,6 +20,7 @@ const petDir = resolve(petDirArg);
 const outDir = resolve(outDirArg);
 mkdirSync(outDir, { recursive: true });
 const SCALES = (scalesArg || "1,2").split(",").map(Number);
+const problems = [];
 
 const manifest = JSON.parse(readFileSync(join(petDir, "assets", "pet.json"), "utf8"));
 const { w: CW, h: CH } = manifest.cell;
@@ -169,6 +170,10 @@ for (const scale of SCALES) {
   console.log(`scale ${scale}: window ${W}x${H} dpr ${dpr} backing ${stats && stats.backing} opaque ${stats && stats.opaque} bbox ${stats && stats.bbox}`);
   console.log("  errors:", (stats && stats.errors) || []);
   console.log("  changed:", report.scales[scale].changed);
+  if (!stats || (stats.errors || []).length) problems.push(`scale ${scale}: renderer errors`);
+  for (const [id, changed] of Object.entries(report.scales[scale].changed)) {
+    if (changed !== true) problems.push(`scale ${scale}: ${id} did not render`);
+  }
 }
 // ---- 播放行为探针：pingpong 是否生效、帧序是否连续 ----
 await send("Emulation.setDeviceMetricsOverride", { width: CW, height: CH, deviceScaleFactor: 1, mobile: false });
@@ -206,9 +211,33 @@ for (const id of ["idle", "drag", "angry", "sleep", "run", "jump"]) {
     endedInIdle: samples.length ? samples[samples.length - 1].current === "idle" : null
   };
   console.log(`playback ${id}: pingpong=${row.pingpong} maxPlayPos=${span} jumps=${jumps} end=${samples[samples.length-1].current}`);
+  if (jumps) problems.push(`playback ${id}: ${jumps} frame jumps`);
+  if (id === "run" && row.pingpong) problems.push("playback run: pingpong must stay disabled");
 }
 
+// 菜单触发的奔跑必须在一段有限时间内回到待机，不能因为 loop=true 永久卡住。
+const runRow = manifest.rows.find((row) => row.id === "run");
+report.timedRun = null;
+if (runRow) {
+  const transientMs = Number(runRow.transientMs) || 3000;
+  await evalJs(`window.__emit("run", ${transientMs})`);
+  await sleep(1200);
+  const held = await evalJs("window.__state && window.__state()");
+  await sleep(transientMs - 1200 + 400);
+  const after = await evalJs("window.__state && window.__state()");
+  const ok = held?.current === "run" && after?.current === "idle";
+  report.timedRun = { transientMs, held, after, ok };
+  console.log(`timed run: transientMs=${transientMs} held=${held?.current} after=${after?.current} ok=${ok}`);
+  if (!ok) problems.push("timed run: did not return to idle");
+}
+
+report.problems = problems;
 writeFileSync(join(outDir, "verify.json"), JSON.stringify(report, null, 2));
 ws.close();
 chrome.kill();
 console.log("wrote", join(outDir, "verify.json"));
+if (problems.length) {
+  console.error("PROBLEMS:");
+  for (const problem of problems) console.error(" -", problem);
+  process.exitCode = 1;
+}
