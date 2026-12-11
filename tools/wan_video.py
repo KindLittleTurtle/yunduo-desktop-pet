@@ -61,10 +61,20 @@ def api(url, body=None, async_hdr=False):
         raise RuntimeError(f"HTTP {e.code}: {e.read()[:600]!r}")
 
 
-def submit(prompt, image=None, duration=4, ratio="1:1", resolution="480P", seed=None):
+def submit(prompt, image=None, duration=4, ratio="1:1", resolution="480P", seed=None,
+           task_type=None):
     payload = {"model": MODEL, "input": {"prompt": prompt}}
     if image:
-        payload["input"]["media"] = [{"type": "first_frame", "url": data_uri(image)}]
+        if isinstance(image, str):
+            media = [("first_frame", image)]
+        else:
+            media = list(image)
+        if not media:
+            raise ValueError("image list is empty")
+        payload["input"]["media"] = [
+            {"type": media_type, "url": data_uri(path)}
+            for media_type, path in media
+        ]
     params = {
         "resolution": resolution,
         "ratio": ratio,
@@ -73,6 +83,8 @@ def submit(prompt, image=None, duration=4, ratio="1:1", resolution="480P", seed=
         "prompt_extend": False,
         "watermark": False,
     }
+    if task_type:
+        params["reference_task_type"] = task_type
     if seed is not None:
         params["seed"] = seed
     payload["parameters"] = params

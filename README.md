@@ -163,6 +163,7 @@ diagnose.cmd
 | ② 图生视频 | `tools\gen_flash.py`（批量）/ `tools\wan_video.py`（单条） | 主力 `wan2.2-i2v-flash`；`laugh`、`surprised` 来自 `wan3.0-video-prime` |
 | ③ 抽帧 | `tools\extract_frames.mjs` | 用 headless Chrome 的 `<video>` + `<canvas>` 抽帧，不依赖 ffmpeg |
 | ④ 抠像对齐 | `tools\build_sprites.py` | 边界洪水填充抠绿、despill、按轮廓面积归一化、脚底对齐；默认保留每帧位移 |
+| ④′ 透明视频直达 | `tools\alpha_video_to_sprites.py` | 已带 alpha 的视频（prores 4444 / vp9-alpha / qtrle）跳过抠像直接出图集，共用同一套对齐与拼图 |
 | ⑤ 清单 | `tools\make_manifest.py` | 生成 `pet.json`（行号、帧数、逐帧时长、随机权重、菜单）与托盘图标 |
 | ⑥ 打包/校验 | `tools\package_win.py`、`tools\launcher\Launcher.cs`、`tools\verify_pet.mjs`、`tools\selfcheck.js` | 打包便携版；单文件启动器的 C# 源码；不开窗检查渲染与启动路径 |
 

@@ -1,7 +1,8 @@
-"""把「跳跳公主」的 wan3 mp4 抽成 24 帧：D:/dsh/tmp/jump/frames/<action>/frame-XXX.png
+"""把「跳跳公主」的视频抽成 24 帧：<JUMP_WORK_ROOT>/frames/<action>/frame-XXX.png
 
 用法：python tools/extract_jump.py [--only idle,wave,run]
 窗口按动作节奏：慢动作 2.4s@10fps，中速 2.0s@12fps，快动作 1.0s@24fps（run 用 0.8s@30fps）。
+害羞源视频前约 1 秒仍在中性站姿，必须从动作起势后取完整窗口。
 """
 import argparse
 import os
@@ -12,6 +13,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FFMPEG = os.path.join(ROOT, "_promo", "tools", "video", "node_modules", "ffmpeg-static", "ffmpeg.exe")
 SRC = "D:/dsh/tmp/jump/vid"
 DST = "D:/dsh/tmp/jump/frames"
+_WORK_ROOT = os.path.abspath(os.environ.get("JUMP_WORK_ROOT", "D:/dsh/tmp/jump"))
+SRC = os.path.join(_WORK_ROOT, "vid")
+DST = os.path.join(_WORK_ROOT, "frames")
+FRAME_SIZE = int(os.environ.get("JUMP_FRAME_SIZE", "960"))
 
 WINDOWS = {
     "idle": (0.2, 2.4, 10),
@@ -23,7 +28,7 @@ WINDOWS = {
     "surprised": (2.35, 1.20, 20.0),  # 只取"受惊瞬间"1.2s@20fps，50ms/帧，避免跨帧突变
     "cry": (0.3, 2.4, 10),
     "burst": (1.95, 3.00, 8),   # 1.95+3.00=4.95<5.0，避免超出片长被复制出重复尾帧
-    "shy": (0.3, 2.4, 10),
+    "shy": (1.0, 3.4, 8),   # 1.0s 起取 3.4s，覆盖抬手、遮脸、停留，24 帧落点约 1.0–4.0s
     "sad": (0.3, 2.4, 10),
     "bored": (0.2, 2.4, 10),
     "sleep": (0.2, 3.8, 6.3),
@@ -32,13 +37,17 @@ WINDOWS = {
     "drag": (0.3, 2.4, 10),
     "tiptoe": (0.3, 2.0, 12),
     "sidestep": (0.3, 2.0, 12),
-    "fanservice": (0.3, 2.4, 10),
+    "fanservice": (1.0, 3.0, 8),  # 取跑近后的停步、肩头回报和提裙饭撒
     "groove": (0.3, 2.0, 12),
-    "princess_pose": (0.3, 2.4, 10),
+    "princess_pose": (0.5, 3.0, 8),  # 保留抬手、提裙、抬下巴和稳定收势
     "spin": (0.60, 2.80, 8.6),
     "cheer": (0.3, 2.0, 12),
     "doze": (0.3, 2.4, 10),
 }
+
+# 原视频整段约每 1 秒眨一次眼，直接抽 2.4 秒会出现两次眨眼。
+# 保留身体呼吸与摇摆，只留下一次完整眨眼，并重复开头 3 个睁眼帧补足 24 帧。
+IDLE_FRAME_ORDER = [0, 1, 2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1, 2]
 
 
 def _video_dur(mp4, default=5.0):
@@ -70,7 +79,8 @@ def pick(mp4, out, start, dur, fps, count=24):
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out, exist_ok=True)
     subprocess.run([FFMPEG, "-hide_banner", "-loglevel", "error", "-ss", f"{start:.2f}", "-t", f"{dur:.2f}",
-                    "-i", mp4, "-vf", f"fps={fps},scale=480:480", "-y", os.path.join(out, "f%03d.png")], check=True)
+                    "-i", mp4, "-vf", f"fps={fps},scale={FRAME_SIZE}:{FRAME_SIZE}:flags=lanczos",
+                    "-y", os.path.join(out, "f%03d.png")], check=True)
     files = sorted(f for f in os.listdir(out) if f.endswith(".png"))
     if not files:
         raise SystemExit(f"no frames for {mp4}")
@@ -86,6 +96,17 @@ def pick(mp4, out, start, dur, fps, count=24):
     return len([f for f in os.listdir(out) if f.startswith("frame-")])
 
 
+def reorder_frames(out, order):
+    files = sorted(os.path.join(out, f) for f in os.listdir(out) if f.startswith("frame-"))
+    if len(files) != len(order):
+        raise SystemExit(f"{out}: expected {len(order)} frames, got {len(files)}")
+    temp = [os.path.join(out, f"reorder-{i:03d}.png") for i in range(len(order))]
+    for target, source in zip(temp, order):
+        shutil.copy2(files[source], target)
+    for target, original in zip(temp, files):
+        os.replace(target, original)
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default="")
@@ -97,5 +118,8 @@ if __name__ == "__main__":
         mp4 = os.path.join(SRC, f"{act}.mp4")
         if not os.path.isfile(mp4):
             continue
-        n = pick(mp4, os.path.join(DST, act), st, du, fps)
+        out = os.path.join(DST, act)
+        n = pick(mp4, out, st, du, fps)
+        if act == "idle":
+            reorder_frames(out, IDLE_FRAME_ORDER)
         print(f"{act:14s} {n} frames")
