@@ -1,0 +1,152 @@
+:root {
+  color-scheme: dark;
+  font: 14px/1.5 Inter, 'Microsoft YaHei UI', system-ui, sans-serif;
+  --background: #181a1e;
+  --sidebar: #1d2025;
+  --surface: #24282e;
+  --surface-active: #2c3139;
+  --line: #343941;
+  --text: #edf0f3;
+  --muted: #a7afb9;
+  --accent: #dce6ee;
+  --focus: #a1c2df;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100vh; color: var(--text); background: var(--background); }
+h1, h2, p { margin: 0; }
+h1 { font-size: 17px; font-weight: 660; }
+h2 { font-size: 15px; font-weight: 640; }
+button, select, input, textarea { font: inherit; color: inherit; }
+button, select, input:not([type="checkbox"]), textarea {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  padding: 7px 11px;
+}
+button { cursor: pointer; white-space: nowrap; }
+button:hover:not(:disabled) { background: var(--surface-active); border-color: #4e5762; }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+input[type="checkbox"] { accent-color: var(--focus); }
+button.quiet { border-color: transparent; background: transparent; color: var(--muted); }
+button.primary { border-color: transparent; background: var(--accent); color: #20252a; font-weight: 640; }
+button.primary:hover:not(:disabled) { background: #f0f5fa; color: #20252a; }
+.muted { color: var(--muted); font-size: 12px; }
+
+svg {
+  width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor;
+  stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+}
+.app-shell { height: 100vh; display: grid; grid-template-rows: 40px 47px minmax(0, 1fr) auto; }
+.app-header, .navigation, .section-head, .chat-header, .dialog-header, .navigation button, .section-head button {
+  display: flex; align-items: center; gap: 7px;
+}
+.app-header { padding: 0 16px; -webkit-app-region: drag; }
+.app-header h1 { font-size: 14px; font-weight: 600; letter-spacing: .3px; }
+.navigation { padding: 0 20px; gap: 26px; border-bottom: 1px solid var(--line); }
+.navigation button {
+  height: 100%; position: relative; padding: 0 2px; border: 0; border-radius: 0;
+  color: var(--muted); background: transparent; font-size: 14px;
+}
+.navigation button:hover:not(:disabled) { background: transparent; color: white; }
+.navigation button[aria-pressed="true"] { color: #f4f8fb; font-weight: 600; }
+.navigation button[aria-pressed="true"]::after {
+  content: ''; position: absolute; bottom: -1px; left: 0; right: 0; height: 2px;
+  border-radius: 2px; background: var(--focus);
+}
+#openSettings { margin-left: auto; font-size: 13px; }
+.workspace { min-height: 0; min-width: 0; }
+#consolePage { padding: 14px 20px 20px; height: 100%; overflow: auto; }
+#consolePage h2 { font-size: 13px; font-weight: 600; color: #c7ced6; }
+.section-head { margin-bottom: 8px; gap: 2px; }
+.section-head h2 { margin-right: auto; }
+.section-head button { font-size: 12px; gap: 5px; padding: 4px 6px; }
+.section-head svg { width: 15px; height: 15px; }
+.roster { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 166px), 1fr)); gap: 10px; max-height: 170px; overflow: auto; }
+.pet-card { min-width: 0; }
+.role-select { display: flex; align-items: center; text-align: left; width: 100%; height: 78px; padding: 6px 12px 6px 5px; gap: 6px; border-radius: 11px; }
+.role-select:focus-visible { outline-offset: -3px; }
+.active .role-select, .active .role-select:hover:not(:disabled) { background: #283340; border-color: #88a7c6; }
+.active .role-select::after {
+  content: ''; border: solid #b6d3ee; border-width: 0 2px 2px 0; transform: rotate(45deg);
+  width: 5px; height: 10px; margin: -3px 3px 0 auto; flex: none;
+}
+.role-copy { display: grid; gap: 4px; min-width: 0; }
+.role-name { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.role-visible { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.role-visible::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #858c96; }
+.role-visible.shown::before { background: #80c6a7; }
+.avatar { display: grid; place-items: center; flex: none; height: 34px; width: 34px; border-radius: 8px; background: #313841; overflow: hidden; color: var(--accent); font-size: 12px; }
+.avatar img { width: 100%; height: 100%; object-fit: contain; }
+.role-select .avatar { width: 62px; height: 66px; background: transparent; font-size: 20px; }
+#roleDetails section { margin-top: 19px; }
+#roleDetails h2 { margin-bottom: 9px; }
+.role-switches { display: grid; grid-template-columns: repeat(3, 1fr); border-radius: 10px; background: var(--surface); padding: 14px 0; }
+.role-switches label { display: flex; align-items: center; justify-content: space-between; padding: 0 15px; gap: 6px; font-size: 13px; cursor: pointer; }
+.role-switches label + label { border-left: 1px solid #414650; }
+.role-switches input { appearance: none; margin: 0; border-radius: 9px; background: #555c67; width: 30px; height: 17px; padding: 3px; cursor: pointer; }
+.role-switches input::before { content: ''; display: block; width: 11px; height: 11px; border-radius: 50%; background: white; }
+.role-switches input:checked { background: #a7cae8; }
+.role-switches input:checked::before { transform: translateX(13px); background: #223242; }
+.role-commands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; }
+.role-commands button { display: flex; align-items: center; gap: 10px; border-radius: 9px; padding: 0 14px; height: 48px; font-size: 13px; }
+.role-commands svg { color: #c0cbd6; width: 18px; height: 18px; }
+.role-commands button::after { content: ''; width: 6px; height: 6px; transform: rotate(-45deg); border: solid #919eab; border-width: 0 1.5px 1.5px 0; margin-left: auto; }
+.role-commands [data-tool="chat"] { grid-column: 1/-1; background: #2b3744; color: #e5f1ff; border-color: #394b5c; }
+.role-commands [data-tool="chat"] svg { color: #b4d4f1; }
+.errors { font-size: 12px; color: #efada8; margin: 0 0 8px; padding-left: 22px; overflow-wrap: anywhere; }
+#status:not(:empty) { margin: 0 20px 8px; max-height: 52px; overflow: auto; }
+.chat { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.chat-header, .dialog-header { justify-content: space-between; }
+.chat-header { padding: 10px 16px 10px 20px; border-bottom: 1px solid var(--line); }
+#groupMembers { display: flex; flex-wrap: wrap; gap: 6px; max-height: 74px; overflow: auto; }
+#groupMembers label { display: flex; align-items: center; gap: 6px; padding: 5px 10px; font-size: 12px; background: var(--surface); border-radius: 8px; color: var(--muted); cursor: pointer; min-width: 0; }
+#groupMembers label:has(:checked) { background: #2b3744; color: #e5f1ff; }
+#groupMembers span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.role-member { margin: 0; }
+.chat-header button { font-size: 12px; }
+#messages { overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: 13px; padding: 18px 21px; }
+.message { display: flex; align-items: start; gap: 8px; max-width: min(92%, 620px); }
+.message-body { min-width: 0; }
+.message strong { display: block; font-size: 11px; font-weight: 500; color: var(--muted); margin: 0 0 4px; }
+.message .text { display: block; background: var(--surface); border: 1px solid var(--line); border-radius: 5px 11px 11px 11px; padding: 8px 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.message.user { align-self: end; }
+.message.user strong { text-align: right; }
+.message.user .text { background: #343f4a; border-color: #434f5c; border-radius: 11px 5px 11px 11px; }
+.message.error .text { color: #efada8; }
+.empty-chat { margin: auto; text-align: center; font-size: 13px; color: var(--muted); padding-bottom: 24px; }
+.empty-avatars { display: flex; gap: 6px; justify-content: center; margin-bottom: 12px; }
+.empty-avatars .avatar { flex-basis: 46px; width: 46px; height: 46px; border: 1px solid #3f4852; border-radius: 14px; }
+.composer { margin: 0 21px 16px; border: 1px solid var(--line); border-radius: 11px; background: var(--sidebar); }
+.composer:focus-within { border-color: #5a7082; }
+.composer textarea { display: block; width: 100%; min-height: 64px; max-height: 155px; resize: vertical; padding: 11px 12px 3px; border: 0; outline: none; background: transparent; }
+.composer textarea::placeholder { color: #a8b1bc; }
+.composer-footer { display: flex; justify-content: end; align-items: center; gap: 8px; padding: 6px 8px 8px 12px; }
+#status, #settingsStatus { color: #c6cfd8; font-size: 12px; min-width: 0; overflow-wrap: anywhere; }
+#send { min-width: 66px; padding: 5px 11px; }
+
+dialog { margin: auto; top: 40px; width: min(480px, calc(100% - 38px)); max-height: calc(100% - 58px); padding: 0; border: 1px solid #494f58; border-radius: 12px; background: var(--sidebar); color: inherit; box-shadow: 0 24px 64px #0008; }
+dialog::backdrop { background: #0b0d11aa; }
+.dialog-header { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.settings-tabs { display: flex; gap: 6px; padding: 10px 15px 0; }
+.settings-tabs button { font-size: 12px; }
+.settings-tabs button[aria-pressed="true"] { background: var(--surface-active); border-color: #627080; }
+.settings-panel { padding: 14px 15px; }
+.settings-panel form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.settings-panel form label { display: grid; min-width: 0; gap: 4px; font-size: 12px; color: var(--muted); }
+.settings-panel form label.inline { display: flex; align-items: center; }
+.settings-panel input, .settings-panel select { min-width: 0; width: 100%; }
+.settings-panel input[type="checkbox"] { width: auto; }
+.settings-panel form button { grid-column: 1/-1; justify-self: end; }
+.settings-panel .muted { margin-bottom: 8px; }
+.program-buttons { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0 6px; }
+.program-buttons button { font-size: 12px; }
+#settingsStatus { display: block; margin: 0 15px 12px; }
+#settingsStatus:empty { display: none; }
+
+@media (max-width: 445px) {
+  .role-switches label { padding: 0 9px; }
+  .role-select .avatar { width: 50px; height: 50px; }
+}

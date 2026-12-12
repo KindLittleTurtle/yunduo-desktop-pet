@@ -1,0 +1,44 @@
+{
+  "name": "dawanji-desktop",
+  "version": "1.0.0",
+  "description": "支持多个大湾鸡形象的桌宠软件。",
+  "author": "KindLittleTurtle",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "node run.js",
+    "test": "node --test group.test.js",
+    "smoke": "node run.js --smoke",
+    "dist:win": "node build-win.js"
+  },
+  "build": {
+    "appId": "com.dsh.pet.stage",
+    "productName": "大湾鸡桌宠",
+    "electronVersion": "37.10.3",
+    "artifactName": "DawanjiDesktop-${version}-${os}-${arch}.${ext}",
+    "directories": { "output": "../../dist/dawanji-desktop-1.0.0" },
+    "asar": true,
+    "files": [
+      "main.js", "preload.js", "profile.js", "catalog.js", "ai-runtime.js", "group.js", "console.js", "pet.js", "pet-services.js", "program-updater.js",
+      "index.html", "tray.png", "pet.html", "style.css", "gallery.html", "gallery.css", "gallery.js", "speech.html", "speech.css", "speech.js", "characters/**/*", "package.json",
+      { "from": "../../pets/yunduo/src", "to": "shared-ai", "filter": ["ai-interaction.js", "model-settings.js", "chat-attachments.js", "office-harness.js", "preferences.js", "schedule-service.js", "updater.js"] },
+      { "from": "../../pets/yunduo/src/renderer", "to": "shared-ui", "filter": ["chat.html", "chat.js", "markdown.js", "ai-settings.html", "ai-settings.js", "schedule.html", "schedule.js", "scale.html", "scale.js"] }
+    ],
+    "extraResources": [
+      { "from": "../../pets/yunduo/assets", "to": "pet-content/pets/yunduo/assets", "filter": ["character.json", "pet.json", "spritesheet.webp", "tray.png"] },
+      { "from": "../../pets/tiaotiao/assets", "to": "pet-content/pets/tiaotiao/assets", "filter": ["character.md"] },
+      { "from": "../../pets/tiaotiao/ui/assets", "to": "pet-content/pets/tiaotiao/ui/assets", "filter": ["pet.json", "avatar.webp", "sprites/*.webp"] },
+      { "from": "../../pets/yunduo/src/windows-context.ps1", "to": "windows-context.ps1" },
+      { "from": "../..", "to": "licenses", "filter": ["LICENSE", "LICENSE-ASSETS.md", "NOTICE"] }
+    ],
+    "win": { "icon": "../../pets/tiaotiao/build/icon.ico", "target": ["nsis", "zip"] },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "include": "build/dawanji.nsh",
+      "license": "build/install-notice.html",
+      "shortcutName": "大湾鸡桌宠"
+    }
+  }
+}

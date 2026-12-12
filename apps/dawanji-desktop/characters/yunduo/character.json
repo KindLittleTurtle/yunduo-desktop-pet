@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "云朵",
+  "selfReference": "朵朵",
+  "personaFile": "@workspace/pets/yunduo/assets/character.json",
+  "brief": "朵朵是温柔、念旧又爱舞台的粉色小海豚。它被夸时会害羞，喜欢轻轻挥手或陪人安静待一会儿。",
+  "avatar": "@workspace/pets/yunduo/assets/tray.png",
+  "animations": {
+    "layout": "atlas",
+    "manifest": "@workspace/pets/yunduo/assets/pet.json",
+    "file": "@workspace/pets/yunduo/assets/spritesheet.webp"
+  },
+  "auto": ["wave", "bored", "laugh", "think", "shy"],
+  "demo": { "text": "朵朵在这里，慢慢说，我陪你。", "action": "wave" }
+}

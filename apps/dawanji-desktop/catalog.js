@@ -1,0 +1,185 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const { fileURLToPath, pathToFileURL } = require('node:url');
+
+const bundled = path.join(__dirname, 'characters');
+const packagedContent = process.resourcesPath && path.join(process.resourcesPath, 'pet-content');
+const workspace = packagedContent && fs.existsSync(packagedContent) ? packagedContent : path.resolve(__dirname, '../..');
+const ID = /^[a-z][a-z0-9_-]{0,39}$/;
+const IMAGE = /\.(?:webp|png|jpg|jpeg|gif)$/i;
+
+function json(filename) {
+  const stat = fs.statSync(filename);
+  if (!stat.isFile() || stat.size > 2 * 1024 * 1024) throw new Error('清单应是 2 MB 以内的 JSON 文件');
+  return JSON.parse(fs.readFileSync(filename, 'utf8').replace(/^\uFEFF/, ''));
+}
+
+function inDirectory(root, relative) {
+  if (typeof relative !== 'string' || !relative || path.isAbsolute(relative) || relative.includes('\\') || relative.includes(':')) {
+    throw new Error('素材和设定必须使用角色目录内的相对路径');
+  }
+  const resolved = fs.realpathSync(path.resolve(root, relative));
+  const inside = path.relative(fs.realpathSync(root), resolved);
+  if (inside === '..' || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside)) throw new Error('角色文件不能指向目录外');
+  return resolved;
+}
+
+function characterFile(root, relative, isBundled) {
+  return isBundled && typeof relative === 'string' && relative.startsWith('@workspace/')
+    ? inDirectory(workspace, relative.slice('@workspace/'.length)) : inDirectory(root, relative);
+}
+
+function readCharacter(root, id, isBundled) {
+  if (!ID.test(id)) throw new Error('角色目录名应使用小写字母、数字、连字符或下划线');
+  const resolve = (relative) => characterFile(root, relative, isBundled);
+  const config = json(resolve('character.json'));
+  const name = String(config.name || '').trim().slice(0, 32);
+  if (!name || config.version !== 1) throw new Error('character.json 需要角色名称和 version: 1');
+  let persona = String(config.persona || '').trim();
+  if (typeof config.personaFile === 'string') {
+    const file = resolve(config.personaFile);
+    const stat = fs.statSync(file);
+    if (!/\.(?:md|txt|json)$/i.test(file) || !stat.isFile() || stat.size > 256 * 1024) throw new Error('设定文件应是 256 KB 以内的文本');
+    persona = fs.readFileSync(file, 'utf8').trim();
+  }
+  persona = persona.slice(0, 24000);
+  if (!persona) throw new Error('请填写角色设定 persona，或提供 personaFile');
+  const animations = config.animations || { manifest: 'actions.json' };
+  const manifest = json(resolve(animations.manifest || 'actions.json'));
+  const cell = manifest.cell;
+  if (!cell || ![cell.w, cell.h].every((n) => Number.isInteger(n) && n > 0 && n <= 1024)) throw new Error('动作清单需要有效的 cell.w 和 cell.h');
+  const rows = animations.layout === 'atlas' ? manifest.rows
+    : animations.layout === 'strips' ? Object.entries(manifest.actions || {}).map(([id, clip]) => ({ ...clip, id })) : manifest.actions;
+  if (!Array.isArray(rows) || rows.length < 1 || rows.length > 128) throw new Error('动作清单应包含 1–128 条动作');
+
+  const resolvedImages = new Map();
+  const imageUrl = (filename) => {
+    if (!IMAGE.test(filename || '')) throw new Error('动作和头像应使用 WebP、PNG、JPEG 或 GIF 图片');
+    if (!resolvedImages.has(filename)) {
+      const local = resolve(filename);
+      const stat = fs.statSync(local);
+      if (!stat.isFile() || stat.size > 96 * 1024 * 1024) throw new Error('图片应是 96 MB 以内的普通文件');
+      resolvedImages.set(filename, pathToFileURL(local).href);
+    }
+    return resolvedImages.get(filename);
+  };
+  const actions = Object.create(null);
+  for (const clip of rows) {
+    if (!clip || !ID.test(clip.id || '') || Object.hasOwn(actions, clip.id)) throw new Error('动作 ID 无效或重复');
+    const row = animations.layout === 'strips' ? 0 : Number(clip.row ?? 0);
+    const frames = Number(clip.frames);
+    const duration = Number(clip.duration ?? clip.durationMs ?? clip.cycleMs);
+    if (!Number.isInteger(row) || row < 0 || (row + 1) * cell.h > 16384 || !Number.isInteger(frames) || frames < 1
+      || frames * cell.w > 16384 || !Number.isFinite(duration) || duration < 100 || duration > 60000) {
+      throw new Error(`动作 ${clip.id} 的所在行、帧数或时长无效`);
+    }
+    const filename = animations.layout === 'atlas' ? animations.file
+      : animations.layout === 'strips' ? `${animations.directory}/${clip.id}.webp` : clip.asset;
+    actions[clip.id] = {
+      label: String(clip.label || animations.labels?.[clip.id] || clip.id).slice(0, 40),
+      strip: imageUrl(filename), row, frames, duration,
+      durations: Array.isArray(clip.durations) && clip.durations.length === frames
+        && clip.durations.every((value) => Number.isFinite(value) && value >= 1 && value <= 10000) ? clip.durations : null,
+      pingpong: clip.pingpong === true,
+      mirror: clip.mirror === true,
+    };
+  }
+  if (!actions.idle) throw new Error('动作清单至少要提供 idle 待机动作');
+  const choices = Object.keys(actions).filter((action) => action !== 'idle');
+  const auto = (Array.isArray(config.auto) ? config.auto : choices.slice(0, 5))
+    .filter((action) => action !== 'idle' && Object.hasOwn(actions, action));
+  const scale = Math.min(192 / cell.w, 208 / cell.h);
+  return {
+    id, name, width: Math.max(1, Math.round(cell.w * scale)), height: Math.max(1, Math.round(cell.h * scale)), cell,
+    selfReference: String(config.selfReference || name).slice(0, 32),
+    persona, brief: String(config.brief || persona).slice(0, 1000),
+    avatar: config.avatar ? imageUrl(config.avatar) : '',
+    auto, actions,
+    demo: { text: String(config.demo?.text || `${name}在这里。`).slice(0, 100), action: choices.includes(config.demo?.action) ? config.demo.action : choices[0] || null },
+  };
+}
+
+function writeJson(filename, value) {
+  fs.writeFileSync(filename, `${JSON.stringify(value, null, 2)}\n`, { encoding: 'utf8', flag: 'wx' });
+}
+
+function seedCharacterLibrary(userDirectory) {
+  fs.mkdirSync(userDirectory, { recursive: true });
+  const marker = path.join(userDirectory, '.builtins.json');
+  let existing;
+  try { existing = json(marker).seeded; } catch {}
+  const seeded = new Set(Array.isArray(existing) ? existing : []);
+  let changed = false;
+  for (const entry of fs.readdirSync(bundled, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !ID.test(entry.name) || seeded.has(entry.name)) continue;
+    const id = entry.name;
+    const destination = path.join(userDirectory, id);
+    if (!fs.existsSync(destination)) {
+      const source = path.join(bundled, id);
+      const config = json(path.join(source, 'character.json'));
+      const pet = readCharacter(source, id, true);
+      const staging = fs.mkdtempSync(path.join(userDirectory, '.seed-'));
+      try {
+        fs.mkdirSync(path.join(staging, 'assets'));
+        const copied = new Map();
+        const copyAsset = (url) => {
+          if (!url) return undefined;
+          if (copied.has(url)) return copied.get(url);
+          const filename = fileURLToPath(url);
+          const basename = path.basename(filename);
+          const target = `assets/${basename}`;
+          fs.copyFileSync(filename, path.join(staging, target), fs.constants.COPYFILE_EXCL);
+          copied.set(url, target);
+          return target;
+        };
+        const { animations, ...profile } = config;
+        if (config.personaFile) {
+          const original = characterFile(source, config.personaFile, true);
+          profile.personaFile = `persona${path.extname(original)}`;
+          fs.copyFileSync(original, path.join(staging, profile.personaFile), fs.constants.COPYFILE_EXCL);
+        }
+        profile.avatar = copyAsset(pet.avatar);
+        const actions = Object.entries(pet.actions).map(([id, { strip, ...clip }]) => ({ id, ...clip, asset: copyAsset(strip) }));
+        writeJson(path.join(staging, 'character.json'), profile);
+        writeJson(path.join(staging, 'actions.json'), { cell: pet.cell, actions });
+        readCharacter(staging, id, false);
+        if (!fs.existsSync(destination)) fs.renameSync(staging, destination);
+      } finally {
+        fs.rmSync(staging, { recursive: true, force: true });
+      }
+    }
+    seeded.add(id);
+    changed = true;
+  }
+  if (changed) {
+    const temporary = `${marker}.${process.pid}.tmp`;
+    try {
+      writeJson(temporary, { seeded: [...seeded] });
+      fs.renameSync(temporary, marker);
+    } finally { fs.rmSync(temporary, { force: true }); }
+  }
+}
+
+function discoverCharacters(userDirectory) {
+  const catalog = Object.create(null);
+  const errors = [];
+  const directory = userDirectory || bundled;
+  if (fs.existsSync(directory)) {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+      try {
+        if (Object.hasOwn(catalog, entry.name)) throw new Error('角色 ID 与已有角色重复');
+        catalog[entry.name] = readCharacter(path.join(directory, entry.name), entry.name, directory === bundled);
+      } catch (error) { errors.push({ id: entry.name, message: error.message }); }
+    }
+  }
+  return { catalog, errors };
+}
+
+function loadCatalog() {
+  const { catalog, errors } = discoverCharacters();
+  if (errors.length) throw new Error(errors.map(({ id, message }) => `${id} ${message}`).join('\n'));
+  return catalog;
+}
+
+module.exports = { discoverCharacters, loadCatalog, seedCharacterLibrary };

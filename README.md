@@ -1,3 +1,13 @@
+# 大湾鸡桌宠 1.0.0
+
+本分支提供多形象版。云朵、跳跳公主和本地添加的角色可以同时出现在桌面上。在控制台选择角色后，可以调整桌面行为、单聊、办公、预览动作和设置日程。进入群聊即可勾选参与的角色。
+
+首次克隆请选择 dawanji-desktop 分支，并初始化子模块。安装依赖、生成角色资源和打包的步骤见 [多形象版开发与使用说明](apps/dawanji-desktop/README.md)。
+
+以下是云朵独立版的项目资料。
+
+---
+
 # 云朵 · 桌面宠物
 
 > A cross-platform desktop pet: an Electron transparent, always-on-top window that plays a 16-action, 24-frame Canvas sprite sheet.  

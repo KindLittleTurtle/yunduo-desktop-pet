@@ -1,0 +1,310 @@
+const consolePage = document.getElementById('consolePage');
+const chatPage = document.getElementById('chatPage');
+const openConsole = document.getElementById('openConsole');
+const openGroup = document.getElementById('openGroup');
+const groupMembers = document.getElementById('groupMembers');
+const roster = document.getElementById('roster');
+const roleDetails = document.getElementById('roleDetails');
+const roleSwitches = document.getElementById('roleSwitches');
+const roleCommands = document.getElementById('roleCommands');
+const messages = document.getElementById('messages');
+const composer = document.getElementById('composer');
+const input = document.getElementById('message');
+const send = document.getElementById('send');
+const clear = document.getElementById('clear');
+const dialog = document.getElementById('settingsDialog');
+const provider = document.getElementById('provider');
+const system = document.getElementById('system');
+const updateStatus = document.getElementById('updateStatus');
+const cards = new Map();
+let state;
+let selected;
+let detailsId;
+let messageSignature;
+
+function status(text) {
+  document.getElementById(dialog.open ? 'settingsStatus' : 'status').textContent = text;
+}
+
+async function act(action) {
+  status('');
+  try { return await action(); }
+  catch (error) { status(error.message); return null; }
+}
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function avatarOf(name, url) {
+  const avatar = element('span', '', 'avatar');
+  avatar.setAttribute('aria-hidden', 'true');
+  if (url) {
+    const image = element('img');
+    image.src = url;
+    image.alt = '';
+    avatar.append(image);
+  } else avatar.textContent = name.slice(0, 1);
+  return avatar;
+}
+
+function showPage(page) {
+  if (dialog.open) dialog.close();
+  const chat = page === chatPage;
+  consolePage.hidden = chat;
+  chatPage.hidden = !chat;
+  openConsole.setAttribute('aria-pressed', String(!chat));
+  openGroup.setAttribute('aria-pressed', String(chat));
+  status('');
+  if (chat) {
+    if (state) paintChat();
+    input.focus();
+  }
+}
+
+openConsole.addEventListener('click', () => showPage(consolePage));
+openGroup.addEventListener('click', () => showPage(chatPage));
+window.pets.onShowConsole(() => showPage(consolePage));
+for (const button of roleCommands.querySelectorAll('[data-tool]')) {
+  button.addEventListener('click', () => act(() => window.pets.openTool(selected, button.dataset.tool)));
+}
+
+function createCard(pet) {
+  const card = element('div', '', 'pet-card');
+  card.dataset.petId = pet.id;
+  const switchRole = element('button', '', 'role-select');
+  switchRole.type = 'button';
+  const copy = element('span', '', 'role-copy');
+  const visible = element('span', '', 'role-visible');
+  copy.append(element('strong', pet.name, 'role-name'), visible);
+  switchRole.append(avatarOf(pet.name, pet.avatar), copy);
+  switchRole.addEventListener('click', () => { selected = pet.id; paintSelection(); });
+  const member = element('input', '', 'role-member');
+  member.type = 'checkbox';
+  member.checked = true;
+  member.setAttribute('aria-label', `${pet.name}加入群聊`);
+  member.addEventListener('change', paintChat);
+  const choice = element('label');
+  choice.append(member, element('span', pet.name));
+  card.append(switchRole);
+  return { card, visible, switchRole, member, choice, name: pet.name, avatar: pet.avatar };
+}
+
+function paintChat() {
+  if (!state) return;
+  const participants = Array.from(cards.values()).filter(({ member }) => member.checked);
+  send.disabled = state.busy || !participants.length;
+  send.textContent = state.busy ? '回复中…' : '发送';
+  if (state.messages.length) paintMessages();
+  else {
+    messageSignature = undefined;
+    paintEmptyChat(participants);
+  }
+}
+
+function paintEmptyChat(participants) {
+  const welcome = element('div', '', 'empty-chat');
+  if (participants.length) {
+    const lineup = element('div', '', 'empty-avatars');
+    lineup.append(...participants.slice(0, 4).map(({ name, avatar }) => avatarOf(name, avatar)));
+    welcome.append(lineup, element('p', '选中的角色会依次回复。'));
+  } else welcome.append(element('p', '请在上方选择群聊成员。'));
+  messages.replaceChildren(welcome);
+}
+
+function paintSelection() {
+  for (const [id, card] of cards) {
+    const active = selected === id;
+    card.card.classList.toggle('active', active);
+    card.switchRole.setAttribute('aria-pressed', String(active));
+  }
+  const pet = state.pets.find(({ id }) => id === selected);
+  roleDetails.hidden = !pet;
+  if (!pet) { detailsId = undefined; return; }
+  if (detailsId !== pet.id) {
+    detailsId = pet.id;
+    roleSwitches.replaceChildren();
+    for (const [key, label] of [['visible', '桌面显示'], ['alwaysOnTop', '始终置顶'], ['autonomous', '自发动作']]) {
+      const field = element('input');
+      field.type = 'checkbox';
+      field.name = key;
+      field.addEventListener('change', () => act(() => window.pets.modify(pet.id, { [key]: field.checked })));
+      const caption = element('label');
+      caption.append(label, field);
+      roleSwitches.append(caption);
+    }
+  }
+  for (const field of roleSwitches.querySelectorAll('input')) field.checked = Boolean(pet[field.name]);
+}
+
+function paintMessages() {
+  const signature = JSON.stringify(state.messages);
+  if (messageSignature === signature) return;
+  messageSignature = signature;
+  const atEnd = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 64;
+  messages.replaceChildren();
+  for (const item of state.messages) {
+    const row = element('div', '', `message ${item.role}`);
+    const body = element('div', '', 'message-body');
+    if (item.role !== 'user') {
+      row.append(avatarOf(item.name, cards.get(item.petId)?.avatar));
+      body.append(element('strong', item.name));
+    }
+    body.append(element('span', item.text, 'text'));
+    row.append(body);
+    messages.append(row);
+  }
+  if (atEnd) messages.scrollTop = messages.scrollHeight;
+}
+
+function paint(next) {
+  state = next;
+  const listed = new Set(state.pets.map(({ id }) => id));
+  for (const [id, entry] of cards) {
+    if (listed.has(id)) continue;
+    entry.card.remove();
+    entry.choice.remove();
+    cards.delete(id);
+  }
+  for (const pet of state.pets) {
+    let card = cards.get(pet.id);
+    if (!card || card.name !== pet.name || card.avatar !== pet.avatar) {
+      const next = createCard(pet);
+      if (card) {
+        next.member.checked = card.member.checked;
+        card.card.replaceWith(next.card);
+        card.choice.replaceWith(next.choice);
+      } else {
+        roster.append(next.card);
+        groupMembers.append(next.choice);
+      }
+      cards.set(pet.id, next);
+      card = next;
+    }
+    card.visible.classList.toggle('shown', pet.visible);
+    card.visible.textContent = pet.visible ? '显示中' : '已隐藏';
+  }
+  if (!listed.has(selected)) selected = state.pets[0]?.id;
+  document.getElementById('noRoles').hidden = listed.size > 0;
+  paintSelection();
+  if (!chatPage.hidden) paintChat();
+  clear.disabled = state.busy || !state.messages.length;
+  document.getElementById('reloadCharacters').disabled = state.busy;
+  const errors = document.getElementById('characterErrors');
+  errors.replaceChildren(...state.characterErrors.map(({ id, message }) => element('li', `${id} · ${message}`)));
+  errors.hidden = errors.childElementCount === 0;
+}
+
+function fillSettings(config) {
+  const fields = provider.elements;
+  fields.baseUrl.value = config.baseUrl || '';
+  fields.model.value = config.model || '';
+  fields.apiStyle.value = config.apiStyle || 'auto';
+  fields.proactive.checked = config.proactive;
+  fields.apiKey.placeholder = config.hasKey ? '已保存，留空保留' : '留空时使用离线演示';
+  document.getElementById('mode').textContent = config.hasKey ? '使用所配置的模型' : '离线演示';
+  system.elements.updateRepo.value = config.updateRepo || '';
+  system.elements.mirror.value = config.mirror || 'auto';
+  system.elements.login.checked = config.login === true;
+  system.elements.login.disabled = !config.loginSupported;
+}
+
+document.getElementById('openSettings').addEventListener('click', () => {
+  if (!state) return;
+  fillSettings(state.provider);
+  dialog.showModal();
+  status('');
+});
+document.getElementById('closeSettings').addEventListener('click', () => dialog.close());
+const tabs = [...dialog.querySelectorAll('[data-panel]')];
+for (const tab of tabs) tab.addEventListener('click', () => {
+  for (const item of tabs) {
+    const active = tab === item;
+    item.setAttribute('aria-pressed', String(active));
+    document.getElementById(item.dataset.panel).hidden = !active;
+  }
+  status('');
+});
+
+provider.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const fields = provider.elements;
+  const result = await act(() => window.pets.provider({
+    baseUrl: fields.baseUrl.value, model: fields.model.value, apiStyle: fields.apiStyle.value,
+    apiKey: fields.apiKey.value, clearKey: fields.clearKey.checked, proactive: fields.proactive.checked,
+  }));
+  if (!result) return;
+  fields.apiKey.value = '';
+  fields.clearKey.checked = false;
+  fillSettings(result);
+  status('已保存。');
+});
+
+composer.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (send.disabled) return;
+  const text = input.value.trim();
+  if (!text) return;
+  const ids = Array.from(cards).filter(([, card]) => card.member.checked).map(([id]) => id);
+  const draft = input.value;
+  input.value = '';
+  messages.scrollTop = messages.scrollHeight;
+  const result = await act(() => window.pets.send(text, ids));
+  if (!result && !input.value) input.value = draft;
+});
+input.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    if (!send.disabled) composer.requestSubmit();
+  }
+});
+clear.addEventListener('click', () => act(window.pets.clear));
+
+system.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const { updateRepo, mirror, login } = system.elements;
+  const result = await act(() => window.pets.programSettings({ updateRepo: updateRepo.value, mirror: mirror.value, login: login.checked }));
+  if (!result) return;
+  state.provider = result;
+  installUpdate.disabled = true;
+  openRelease.disabled = true;
+  status('已保存。');
+});
+const checkUpdate = document.getElementById('checkUpdate');
+const installUpdate = document.getElementById('installUpdate');
+const cancelUpdate = document.getElementById('cancelUpdate');
+const openRelease = document.getElementById('openRelease');
+checkUpdate.addEventListener('click', async () => {
+  checkUpdate.disabled = true;
+  installUpdate.disabled = openRelease.disabled = true;
+  updateStatus.textContent = '正在检查版本…';
+  try {
+    const result = await window.pets.checkUpdate();
+    installUpdate.disabled = !result.updateAvailable || !result.installable;
+    openRelease.disabled = false;
+    updateStatus.textContent = result.updateAvailable
+      ? `发现 ${result.latestVersion}。${result.notes}` : `当前版本已是 ${result.latestVersion}。`;
+  } catch (error) { updateStatus.textContent = error.message; }
+  finally { checkUpdate.disabled = false; }
+});
+installUpdate.addEventListener('click', async () => {
+  installUpdate.disabled = checkUpdate.disabled = true;
+  cancelUpdate.disabled = false;
+  updateStatus.textContent = '正在下载并校验更新包…';
+  try { updateStatus.textContent = await window.pets.installUpdate() || '安装器已打开。'; }
+  catch (error) { updateStatus.textContent = error.message; }
+  finally { installUpdate.disabled = checkUpdate.disabled = false; cancelUpdate.disabled = true; }
+});
+cancelUpdate.addEventListener('click', () => act(window.pets.cancelUpdate));
+openRelease.addEventListener('click', () => act(window.pets.openRelease));
+window.pets.onUpdateProgress((percent) => { updateStatus.textContent = `正在下载并核验 ${Math.round(percent)}%`; });
+document.getElementById('characterFolder').addEventListener('click', () => act(window.pets.openCharacterFolder));
+document.getElementById('reloadCharacters').addEventListener('click', async () => {
+  const result = await act(window.pets.reloadCharacters);
+  if (result) status(`已加载 ${result.pets.length} 个角色。`);
+});
+window.pets.onState(paint);
+act(window.pets.init).then((initial) => { if (initial) paint(initial); });

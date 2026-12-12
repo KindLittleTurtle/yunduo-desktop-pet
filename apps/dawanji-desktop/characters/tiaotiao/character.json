@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "跳跳公主",
+  "personaFile": "@workspace/pets/tiaotiao/assets/character.md",
+  "brief": "跳跳公主活泼外放，爱蹦跳、爱舞台，愿意给好朋鸡留位置。主动气泡短一点，适合欢呼、挥手或俏皮地转个身。",
+  "avatar": "@workspace/pets/tiaotiao/ui/assets/avatar.webp",
+  "animations": {
+    "layout": "strips",
+    "manifest": "@workspace/pets/tiaotiao/ui/assets/pet.json",
+    "directory": "@workspace/pets/tiaotiao/ui/assets/sprites",
+    "labels": {
+      "idle": "待机", "wave": "挥手", "pat": "摸头", "jump": "跳跃", "laugh": "笑", "cheer": "欢呼", "groove": "节拍舞", "princess_pose": "公主亮相", "shy": "害羞", "think": "思考", "doze": "打盹", "sleep": "睡觉", "sad": "难过", "cry": "哭", "burst": "泪崩", "angry": "生气", "surprised": "惊讶", "fanservice": "饭撒", "spin": "半转身", "sidestep": "闪身步", "tiptoe": "小碎步", "run": "小跑", "bored": "发呆", "drag": "被拎起"
+    }
+  },
+  "auto": ["wave", "cheer", "spin", "think", "princess_pose"],
+  "demo": { "text": "跳跳公主到！我也来听听。", "action": "cheer" }
+}

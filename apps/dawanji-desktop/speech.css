@@ -1,0 +1,18 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+body { display: flex; align-items: flex-end; padding: 12px 10px 14px; font: 13px/1.55 'Microsoft YaHei UI', system-ui, sans-serif; }
+body[data-below="true"] { align-items: flex-start; padding-top: 14px; }
+#speech { position: relative; display: block; width: 100%; text-align: left; border: 1px solid #b6c1c8; border-radius: 15px;
+  padding: 8px 12px 10px; background: #f5f7f8; color: #29333c;
+  box-shadow: 0 4px 12px #20262e35; font: inherit; cursor: pointer; }
+#speech:hover { background: #fff; border-color: #91a2b0; }
+#speech:focus-visible { outline: 2px solid #738da2; outline-offset: 2px; }
+#speech::after { content: ''; position: absolute; left: var(--anchor, 50%); bottom: -7px; width: 12px; height: 12px;
+  transform: translateX(-50%) rotate(45deg); border: solid #b6c1c8; border-width: 0 1px 1px 0; border-radius: 1px;
+  background: inherit; }
+body[data-below="true"] #speech::after { top: -7px; bottom: auto; border-width: 1px 0 0 1px; }
+.speech-heading { display: flex; align-items: center; justify-content: space-between; gap: 9px; margin-bottom: 3px; font-size: 11px; }
+#speaker { color: #475560; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.speech-open { color: #536879; white-space: nowrap; }
+#speechText { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }

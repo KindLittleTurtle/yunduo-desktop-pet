@@ -1,0 +1,3 @@
+[submodule "pets/tiaotiao"]
+	path = pets/tiaotiao
+	url = https://github.com/KindLittleTurtle/tiaotiao-desktop-pet.git
