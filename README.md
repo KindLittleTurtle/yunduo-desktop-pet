@@ -1,8 +1,8 @@
-# 大湾鸡桌宠 1.0.1
+# 大湾鸡桌宠已迁至独立仓库
 
-本分支提供多形象版。云朵、跳跳公主和本地添加的角色可以同时出现在桌面上。在控制台选择角色后，可以调整桌面行为、单聊、办公、预览动作和设置日程。进入群聊即可勾选参与的角色。
+[前往大湾鸡桌宠多形象版](https://github.com/KindLittleTurtle/dawanji-desktop-pet) · [下载最新版](https://github.com/KindLittleTurtle/dawanji-desktop-pet/releases/latest) · [迁移说明](https://github.com/KindLittleTurtle/dawanji-desktop-pet#迁移说明)
 
-首次克隆请选择 dawanji-desktop 分支，并初始化子模块。安装依赖、生成角色资源和打包的步骤见 [多形象版开发与使用说明](apps/dawanji-desktop/README.md)。
+本分支仅保留 1.0.x 历史记录。自 1.1.0 起，多形象版的源代码、构建和发布全部迁至新仓库的 `main` 分支，无需初始化子模块。旧版用户请退出程序，保留原数据，手动安装一次新版，后续默认从新仓库检查更新。
 
 以下是云朵独立版的项目资料。
 
