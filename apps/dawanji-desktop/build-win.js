@@ -21,5 +21,7 @@ for (const file of ['multiUser.nsh', 'assistedInstaller.nsh']) {
   fs.writeFileSync(target, patched);
 }
 nsis.nsisTemplatesDir = templates;
-process.argv = [process.execPath, cli, '--win', 'nsis', 'zip', '--x64', '--publish', 'never', ...process.argv.slice(2)];
+const args = process.argv.slice(2);
+if (!args.includes('--arm64') && !args.includes('--x64')) args.push('--x64');
+process.argv = [process.execPath, cli, '--win', 'nsis', 'zip', '--publish', 'never', ...args];
 require(cli);

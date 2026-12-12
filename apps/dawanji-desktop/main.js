@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { discoverCharacters, seedCharacterLibrary } = require('./catalog');
 const { PetGroup, modelReply, demoReply } = require('./group');
-const { normalizeBaseUrl, categorizeProcess, preferences, readAttachment } = require('./ai-runtime');
+const { normalizeBaseUrl, categorizeProcess, preferences, readAttachment, updater } = require('./ai-runtime');
 const { PetServices } = require('./pet-services');
 const { checkProgramUpdate, downloadProgramUpdate, updateRepo } = require('./program-updater');
 const { migrateProfile } = require('./profile');
@@ -695,6 +695,7 @@ app.whenReady().then(async () => {
   if (app.isPackaged && !dataOverride) migrateProfile(path.join(app.getPath('appData'), 'desktop-pet-manager'), dataDirectory);
   saved = readSettings();
   provider = saved.provider && typeof saved.provider === 'object' ? saved.provider : {};
+  provider.updateRepo ??= updater.DEFAULT_REPO;
   refreshCharacters();
   const icon = await loadTrayIcon();
   const trayIcon = sizeTrayIcon(icon);

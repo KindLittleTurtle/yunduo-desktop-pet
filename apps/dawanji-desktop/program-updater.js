@@ -24,7 +24,8 @@ function releaseAsset(result, platform, arch) {
 
 async function checkProgramUpdate({ repo, currentVersion, platform = process.platform, arch = process.arch, fetchImpl = fetch }) {
   if (!updateRepo(repo)) throw new Error('请填写大湾鸡桌宠的发布仓库');
-  const release = await updater.checkForUpdates({ repo, currentVersion, platform, arch, installer: true, fetchImpl });
+  const tagPrefix = repo.toLowerCase() === updater.DEFAULT_REPO.toLowerCase() ? 'dawanji-' : '';
+  const release = await updater.checkForUpdates({ repo, currentVersion, platform, arch, installer: true, tagPrefix, fetchImpl });
   return { ...release, asset: releaseAsset(release, platform, arch), repo };
 }
 

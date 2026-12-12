@@ -93,6 +93,21 @@ test('Dawanji downloads its own installer and rejects an invalid digest', async 
   await assert.rejects(downloadProgramUpdate({ result: { ...found, asset: { ...asset, digest: `sha256:${'0'.repeat(64)}` } }, root, mirror: 'direct', fetchImpl }), /校验失败/);
 });
 
+test('shared GitHub repository keeps Dawanji releases separate from Yunduo', async () => {
+  const repo = 'KindLittleTurtle/yunduo-desktop-pet';
+  const asset = { name: 'DawanjiDesktop-1.0.0-win-arm64.exe', size: 1200 };
+  const releases = [
+    { tag_name: 'v2.1.0', assets: [] },
+    { tag_name: 'dawanji-v1.0.0', assets: [asset] },
+    { tag_name: 'dawanji-v1.1.0', draft: true, assets: [] },
+  ];
+  const fetchImpl = async () => Response.json(releases);
+  const result = await checkProgramUpdate({ repo, currentVersion: '0.1.1', platform: 'win32', arch: 'arm64', fetchImpl });
+  assert.equal(result.latestVersion, '1.0.0');
+  assert.equal(result.asset.name, asset.name);
+  assert.equal(result.releaseUrl, `https://github.com/${repo}/releases/tag/dawanji-v1.0.0`);
+});
+
 test('editable built-in role packs are initialized once without replacing custom data', async (t) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'dawanji-test-profile-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));

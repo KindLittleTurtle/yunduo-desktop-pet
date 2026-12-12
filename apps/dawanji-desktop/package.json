@@ -3,13 +3,16 @@
   "version": "1.0.0",
   "description": "支持多个大湾鸡形象的桌宠软件。",
   "author": "KindLittleTurtle",
+  "homepage": "https://github.com/KindLittleTurtle/yunduo-desktop-pet/tree/dawanji-desktop",
   "private": true,
   "main": "main.js",
   "scripts": {
     "start": "node run.js",
     "test": "node --test group.test.js",
     "smoke": "node run.js --smoke",
-    "dist:win": "node build-win.js"
+    "dist:win": "node build-win.js",
+    "dist:mac": "node ../../pets/tiaotiao/node_modules/electron-builder/cli.js --mac dmg zip --publish never",
+    "dist:linux": "node ../../pets/tiaotiao/node_modules/electron-builder/cli.js --linux AppImage deb --publish never"
   },
   "build": {
     "appId": "com.dsh.pet.stage",
@@ -32,6 +35,17 @@
       { "from": "../..", "to": "licenses", "filter": ["LICENSE", "LICENSE-ASSETS.md", "NOTICE"] }
     ],
     "win": { "icon": "../../pets/tiaotiao/build/icon.ico", "target": ["nsis", "zip"] },
+    "mac": {
+      "category": "public.app-category.entertainment",
+      "icon": "../../pets/tiaotiao/build/icon.png",
+      "identity": null
+    },
+    "linux": {
+      "category": "Utility",
+      "maintainer": "KindLittleTurtle <469918991@qq.com>",
+      "icon": "../../pets/tiaotiao/build/icon.png",
+      "executableName": "dawanji-desktop"
+    },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
