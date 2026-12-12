@@ -350,6 +350,36 @@ try {
   await panel.click('#openConsole');
   assert.equal(await panel("document.querySelector('.pet-card.active').dataset.petId"), 'yunduo');
   assert.ok(requests.some((item) => item.roster?.length === 2 && item.activities.some((event) => event.petId === 'tiaotiao')));
+  for (const [id, pet] of [['tiaotiao', jump], ['yunduo', cloud]]) {
+    const actions = await pet('window.pets.init().then(state => Object.keys(state.pet.actions))');
+    for (const action of actions) {
+      const ok = await panel(`window.pets.play(${JSON.stringify(id)}, ${JSON.stringify(action)})`);
+      assert.equal(ok, true);
+      await until(() => pet(`document.querySelector('canvas').dataset.action === ${JSON.stringify(action)}`), `${id} 渲染 ${action}`);
+    }
+    console.log('CDP 已验证动作绘制', id, actions.length);
+    await panel(`window.pets.play('${id}', 'idle')`);
+  }
+  await panel("window.pets.openTool('yunduo','scale')");
+  const scale = await view('scale', '云朵');
+  await until(() => scale("document.querySelectorAll('[data-scale]').length > 1"), '缩放面板');
+  await scale("window.petApp.setScale(1.15)");
+  await until(() => panel("window.pets.init().then(state => state.pets.find(p => p.id === 'yunduo').scale === 1.15)"), '缩放状态');
+  await scale("window.petApp.setScale(1)");
+  await panel("window.pets.modify('yunduo',{ alwaysOnTop: false, autonomous:false })");
+  assert.ok(await panel("window.pets.init().then(state => state.pets.some(p => p.id === 'yunduo' && !p.alwaysOnTop && !p.autonomous))"));
+  await panel("window.pets.modify('yunduo',{alwaysOnTop:true,autonomous:true})");
+  await panel("window.pets.modify('tiaotiao',{visible:false})");
+  assert.equal(await panel("window.pets.walk('tiaotiao')"), false);
+  await panel("window.pets.modify('tiaotiao',{visible:true})");
+  await panel("window.pets.openTool('yunduo','chat')");
+  assert.equal((await targets()).filter(target => target.url.includes('chat.html?role=yunduo')).length, 1);
+  await chat.focus();
+  await chat.click('#clear');
+  await until(() => chat('window.petApp.getChatHistory().then(items => items.length === 0)'), '云朵单独清空单聊');
+  assert.ok(await otherChat('window.petApp.getChatHistory().then(items => items.length > 0)'));
+  assert.equal(await panel("document.querySelectorAll('#messages .message').length"), 3);
+  console.log('CDP 已验证缩放、置顶、自发动作、隐藏、聊天窗口复用与单聊独立清空');
   const sample = join(profile, 'characters', 'sample');
   await mkdir(sample);
   const avatar = await jump("window.pets.init().then(x => x.pet.avatar)");
