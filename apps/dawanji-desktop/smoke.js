@@ -28,6 +28,26 @@ async function verify(control, pets, charactersDirectory, group, trayIcon, tray)
   for (const pet of [cloud, jump]) {
     await until(() => pet.window.webContents.executeJavaScript("document.getElementById('stage').dataset.action === 'idle'"), pet.info.name);
   }
+  if (process.argv.includes('--timed-walk')) {
+    const start = Date.now();
+    const pending = new Map([cloud, jump].map(pet => [pet, pet.window.getPosition()]));
+    for (const pet of pending.keys()) await panel(`window.pets.modify('${pet.info.id}', { autonomous: false })`);
+    while (pending.size && Date.now() - start < 550000) {
+      await pause(500);
+      for (const [pet, [x, y]] of pending) {
+        const [nextX, nextY] = pet.window.getPosition();
+        if (pet.walk || (x === nextX && y === nextY)) continue;
+        const elapsed = Math.round((Date.now() - start) / 1000);
+        const distance = Math.hypot(nextX - x, nextY - y);
+        assert.ok(distance >= 39 && distance <= 201 && elapsed >= 238);
+        assert.ok(group.activities.some(item => item.petId === pet.info.id));
+        console.log(pet.info.name, { elapsed, x, y, nextX, nextY, distance });
+        pending.delete(pet);
+      }
+    }
+    assert.equal(pending.size, 0, '两只桌宠分别自动移动');
+    return;
+  }
   await panel("window.pets.demo('tiaotiao')");
   await until(() => group.activities.some(({ petId }) => petId === 'tiaotiao'), '跳跳的动作进入内部记录');
   assert.equal(await panel("Boolean(document.getElementById('activities'))"), false);
@@ -58,6 +78,21 @@ async function verify(control, pets, charactersDirectory, group, trayIcon, tray)
   assert.equal(jump.window.isVisible(), true);
   await panel("document.querySelector('#roleSwitches [name=visible]').click()");
   await until(() => cloud.window.isVisible(), '重新显示云朵');
+
+  const beforeWalk = cloud.window.getPosition();
+  assert.equal(await panel("window.pets.walk('yunduo')"), true);
+  await until(() => cloud.window.getPosition().some((coordinate, i) => coordinate !== beforeWalk[i]), '云朵移动第一帧');
+  await panel("window.pets.modify('yunduo', { randomWalk: false })");
+  const stoppedAt = cloud.window.getPosition();
+  await pause(240);
+  assert.deepEqual(cloud.window.getPosition(), stoppedAt);
+  assert.equal(cloud.walk, null);
+  assert.equal(await panel("window.pets.walk('tiaotiao')"), true);
+  await until(() => jump.walk?.token, '移动请求');
+  await panel("window.pets.modify('tiaotiao', { visible: false })");
+  assert.equal(jump.walk, null);
+  assert.equal(await panel("window.pets.walk('tiaotiao')"), false);
+  await panel("window.pets.modify('tiaotiao', { visible: true })");
 
   const sample = path.join(charactersDirectory, 'sample');
   fs.mkdirSync(sample);

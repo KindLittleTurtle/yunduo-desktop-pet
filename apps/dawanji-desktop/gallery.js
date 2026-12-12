@@ -8,6 +8,10 @@ async function boot() {
   const pet = await window.pets.toolManifest();
   document.getElementById('title').textContent = `${pet.name}动作画廊`;
   const container = document.getElementById('gallery');
+  document.getElementById('random').addEventListener('click', () => {
+    const options = [...container.querySelectorAll('button:not([hidden]) canvas')].filter(canvas => canvas.dataset.action !== 'idle');
+    if (options.length) window.pets.toolPlay(options[Math.floor(Math.random() * options.length)].dataset.action);
+  });
   const filters = document.getElementById('filters');
   const inFlight = new Map();
   const observer = new IntersectionObserver(async (entries) => {

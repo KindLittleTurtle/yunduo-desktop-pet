@@ -39,7 +39,7 @@
       <p id="noRoles" class="muted" hidden>请将角色包放入角色目录，然后刷新。</p>
       <div id="roleDetails" hidden>
         <section aria-labelledby="behaviorTitle">
-          <h2 id="behaviorTitle">桌面行为</h2>
+          <div class="section-head"><h2 id="behaviorTitle">桌面行为</h2><button id="walkOnce" class="quiet" type="button">走一走</button></div>
           <div class="role-switches" id="roleSwitches"></div>
         </section>
         <section aria-labelledby="toolsTitle">
@@ -78,9 +78,10 @@
   </main>
   <output id="status" role="status"></output>
   <dialog id="settingsDialog" aria-labelledby="settingsTitle">
-    <header class="dialog-header"><h2 id="settingsTitle">程序设置</h2><button id="closeSettings" class="quiet" type="button">关闭</button></header>
+    <header class="dialog-header"><h2 id="settingsTitle">程序设置 <span class="muted" id="version"></span></h2><button id="closeSettings" class="quiet" type="button">关闭</button></header>
     <nav class="settings-tabs" aria-label="设置类别">
-      <button type="button" data-panel="modelPanel" aria-pressed="true">模型</button>
+      <button type="button" data-panel="modelPanel" aria-pressed="true">AI 接口</button>
+      <button type="button" data-panel="capabilitiesPanel" aria-pressed="false">模型能力</button>
       <button type="button" data-panel="systemPanel" aria-pressed="false">更新与启动</button>
       <button type="button" data-panel="privacyPanel" aria-pressed="false">隐私</button>
     </nav>
@@ -91,10 +92,30 @@
         <label>模型 <input name="model"></label>
         <label>API Key <input name="apiKey" type="password" autocomplete="new-password"></label>
         <label>协议 <select name="apiStyle"><option value="auto">自动</option><option value="responses">Responses</option><option value="chat">Chat Completions</option></select></label>
-        <label class="inline"><input name="proactive" type="checkbox">由 AI 生成主动气泡</label>
+        <label class="inline"><input name="enabled" type="checkbox">启用默认 AI</label>
+        <label class="inline"><input name="proactive" type="checkbox">主动气泡</label>
         <label class="inline"><input name="clearKey" type="checkbox">清除已保存的 Key</label>
-        <button type="submit" class="primary">保存模型设置</button>
       </form>
+    </div>
+    <div id="capabilitiesPanel" class="settings-panel" hidden>
+      <div class="capabilities">
+        <label>上下文长度（tokens）<input name="contextTokens" form="provider" placeholder="32K / 1M"></label>
+        <label>最大输出（tokens）<input name="maxOutputTokens" form="provider" placeholder="2K / 2048"></label>
+        <p id="budget" class="muted"></p>
+        <label class="inline"><input name="supportsImages" form="provider" type="checkbox">支持图像输入</label>
+        <label class="inline"><input name="supportsReasoning" form="provider" type="checkbox">支持推理</label>
+        <label class="effort">推理等级<select name="reasoningEffort" form="provider">
+          <option value="none">关闭</option><option value="minimal">极低</option><option value="low">低</option>
+          <option value="medium">中</option><option value="high">高</option><option value="xhigh">超高</option><option value="max">最高</option>
+        </select></label>
+        <label class="inline"><input name="webSearch" type="checkbox" form="provider">允许联网搜索</label>
+        <button id="probeSearch" type="button">检测搜索支持</button>
+        <p id="protocolNote" class="muted"></p>
+      </div>
+    </div>
+    <div id="modelActions">
+      <button id="probeConnection" type="button">测试连接</button>
+      <button type="submit" form="provider" class="primary">保存模型设置</button>
     </div>
     <div id="systemPanel" class="settings-panel" hidden>
       <form id="system" autocomplete="off">

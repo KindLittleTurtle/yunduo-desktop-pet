@@ -42,8 +42,20 @@ function readCharacter(root, id, isBundled) {
     if (!/\.(?:md|txt|json)$/i.test(file) || !stat.isFile() || stat.size > 256 * 1024) throw new Error('设定文件应是 256 KB 以内的文本');
     persona = fs.readFileSync(file, 'utf8').trim();
   }
-  persona = persona.slice(0, 24000);
+
   if (!persona) throw new Error('请填写角色设定 persona，或提供 personaFile');
+  const brief = String(config.brief || '').trim();
+  let additions = persona;
+  const definition = path.join(bundled, id, 'character.json');
+  const defaults = fs.existsSync(definition) ? json(definition) : {};
+  if (defaults.personaFile) {
+    const source = fs.readFileSync(characterFile(path.dirname(definition), defaults.personaFile, true), 'utf8');
+    const canonical = new Set(source.split(/\r?\n/).map(line => line.trim()));
+    additions = persona.split(/\r?\n/).filter(line => !canonical.has(line.trim())).join('\n');
+  }
+  const profile = { roleId: id, brief, persona: additions };
+  const timing = config.animationTiming || defaults.animationTiming || {};
+  const weights = config.autoWeights || defaults.autoWeights || {};
   const animations = config.animations || { manifest: 'actions.json' };
   const manifest = json(resolve(animations.manifest || 'actions.json'));
   const cell = manifest.cell;
@@ -82,17 +94,22 @@ function readCharacter(root, id, isBundled) {
         && clip.durations.every((value) => Number.isFinite(value) && value >= 1 && value <= 10000) ? clip.durations : null,
       pingpong: clip.pingpong === true,
       mirror: clip.mirror === true,
+      loop: clip.loop ?? timing[clip.id] !== undefined,
+      transientMs: Math.max(0, Math.min(60000, Number(clip.transientMs ?? timing[clip.id]) || 0)),
+      autoWeight: Math.max(0, Math.min(100, Number(clip.autoWeight ?? weights[clip.id]) || 0)),
     };
   }
   if (!actions.idle) throw new Error('动作清单至少要提供 idle 待机动作');
   const choices = Object.keys(actions).filter((action) => action !== 'idle');
-  const auto = (Array.isArray(config.auto) ? config.auto : choices.slice(0, 5))
+  const previousPool = JSON.stringify(config.auto) === JSON.stringify(defaults.previousAuto);
+  const pool = previousPool && defaults.auto ? defaults.auto : config.auto;
+  const auto = (Array.isArray(pool) ? pool : choices.slice(0, 5))
     .filter((action) => action !== 'idle' && Object.hasOwn(actions, action));
   const scale = Math.min(192 / cell.w, 208 / cell.h);
   return {
     id, name, width: Math.max(1, Math.round(cell.w * scale)), height: Math.max(1, Math.round(cell.h * scale)), cell,
     selfReference: String(config.selfReference || name).slice(0, 32),
-    persona, brief: String(config.brief || persona).slice(0, 1000),
+    persona, brief, profile,
     avatar: config.avatar ? imageUrl(config.avatar) : '',
     auto, actions,
     demo: { text: String(config.demo?.text || `${name}在这里。`).slice(0, 100), action: choices.includes(config.demo?.action) ? config.demo.action : choices[0] || null },

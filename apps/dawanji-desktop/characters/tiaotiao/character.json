@@ -9,9 +9,87 @@
     "manifest": "@workspace/pets/tiaotiao/ui/assets/pet.json",
     "directory": "@workspace/pets/tiaotiao/ui/assets/sprites",
     "labels": {
-      "idle": "待机", "wave": "挥手", "pat": "摸头", "jump": "跳跃", "laugh": "笑", "cheer": "欢呼", "groove": "节拍舞", "princess_pose": "公主亮相", "shy": "害羞", "think": "思考", "doze": "打盹", "sleep": "睡觉", "sad": "难过", "cry": "哭", "burst": "泪崩", "angry": "生气", "surprised": "惊讶", "fanservice": "饭撒", "spin": "半转身", "sidestep": "闪身步", "tiptoe": "小碎步", "run": "小跑", "bored": "发呆", "drag": "被拎起"
+      "idle": "待机",
+      "wave": "挥手",
+      "pat": "摸头",
+      "jump": "跳跃",
+      "laugh": "笑",
+      "cheer": "欢呼",
+      "groove": "节拍舞",
+      "princess_pose": "公主亮相",
+      "shy": "害羞",
+      "think": "思考",
+      "doze": "打盹",
+      "sleep": "睡觉",
+      "sad": "难过",
+      "cry": "哭",
+      "burst": "泪崩",
+      "angry": "生气",
+      "surprised": "惊讶",
+      "fanservice": "饭撒",
+      "spin": "半转身",
+      "sidestep": "闪身步",
+      "tiptoe": "小碎步",
+      "run": "小跑",
+      "bored": "发呆",
+      "drag": "被拎起"
     }
   },
-  "auto": ["wave", "cheer", "spin", "think", "princess_pose"],
-  "demo": { "text": "跳跳公主到！我也来听听。", "action": "cheer" }
+  "auto": [
+    "think",
+    "pat",
+    "wave",
+    "bored",
+    "doze",
+    "shy",
+    "princess_pose",
+    "sidestep",
+    "tiptoe",
+    "laugh",
+    "cheer",
+    "groove",
+    "spin",
+    "fanservice",
+    "surprised",
+    "jump"
+  ],
+  "demo": {
+    "text": "跳跳公主到！我也来听听。",
+    "action": "cheer"
+  },
+  "previousAuto": [
+    "wave",
+    "cheer",
+    "spin",
+    "think",
+    "princess_pose"
+  ],
+  "animationTiming": {
+    "run": 4200,
+    "spin": 3000,
+    "groove": 5200,
+    "sleep": 12000,
+    "doze": 9000,
+    "drag": 4000,
+    "tiptoe": 5000,
+    "sidestep": 2600
+  },
+  "autoWeights": {
+    "think": 7,
+    "pat": 7,
+    "wave": 7,
+    "bored": 7,
+    "doze": 7,
+    "shy": 7,
+    "princess_pose": 7,
+    "sidestep": 7,
+    "tiptoe": 7,
+    "laugh": 3,
+    "cheer": 3,
+    "groove": 3,
+    "spin": 3,
+    "fanservice": 3,
+    "surprised": 3,
+    "jump": 3
+  }
 }

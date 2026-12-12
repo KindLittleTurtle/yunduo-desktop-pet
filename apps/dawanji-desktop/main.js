@@ -5,9 +5,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { discoverCharacters, seedCharacterLibrary } = require('./catalog');
 const { PetGroup, modelReply, demoReply } = require('./group');
-const { normalizeBaseUrl, categorizeProcess, preferences, readAttachment, updater } = require('./ai-runtime');
-const { PetServices } = require('./pet-services');
+const { normalizeBaseUrl, categorizeProcess, preferences, readAttachment, updater, modelSettings } = require('./ai-runtime');
+const { PetServices, checkedModel, probeModel } = require('./pet-services');
 const { checkProgramUpdate, downloadProgramUpdate, updateRepo } = require('./program-updater');
+const { chooseWalk, room } = require('./walk');
 const { migrateProfile } = require('./profile');
 
 const smoke = !app.isPackaged && process.argv.includes('--smoke');
@@ -50,7 +51,7 @@ function writeSettings() {
   const target = path.join(root, 'settings.json');
   const temp = `${target}.tmp`;
   const entries = Array.from(pets, ([id, pet]) => [id, {
-    visible: pet.visible, scale: pet.scale, position: pet.window?.getPosition() || pet.position,
+    visible: pet.visible, randomWalk: pet.randomWalk, scale: pet.scale, position: pet.window?.getPosition() || pet.position,
     autonomous: pet.autonomous, alwaysOnTop: pet.alwaysOnTop, model: pet.services.settings,
   }]);
   fs.writeFileSync(temp, JSON.stringify({ provider, pets: Object.fromEntries(entries) }, null, 2));
@@ -66,32 +67,60 @@ function runtimeProvider() {
   let apiKey = '';
   try { if (provider.key && safeStorage.isEncryptionAvailable()) apiKey = safeStorage.decryptString(Buffer.from(provider.key, 'base64')); }
   catch {}
-  return { baseUrl: provider.baseUrl, model: provider.model, apiStyle: provider.apiStyle, apiKey };
+  return { baseUrl: provider.baseUrl, model: provider.model, enabled: provider.enabled !== false, limits: modelSettings(provider), apiKey };
+}
+
+function startupFile() {
+  return path.join(process.env.XDG_CONFIG_HOME || path.join(app.getPath('home'), '.config'), 'autostart', 'dawanji-desktop.desktop');
+}
+
+function loginEnabled() {
+  if (!app.isPackaged) return false;
+  if (process.platform === 'linux') return fs.existsSync(startupFile());
+  return ['win32', 'darwin'].includes(process.platform) && app.getLoginItemSettings().openAtLogin;
+}
+
+function setLogin(enabled) {
+  if (process.platform !== 'linux') {
+    app.setLoginItemSettings({ openAtLogin: enabled });
+    return;
+  }
+  const file = startupFile();
+  if (!enabled) {
+    fs.rmSync(file, { force: true });
+    return;
+  }
+  const executable = process.env.APPIMAGE || process.execPath;
+  if (/[\r\n]/.test(executable)) throw new Error('无法为当前程序路径配置登录启动');
+  const quoted = executable.replace(/([\\"`$])/g, '\\$1').replaceAll('%', '%%');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, ['[Desktop Entry]', 'Type=Application', 'Name=大湾鸡桌宠', `Exec="${quoted}"`, 'Terminal=false', ''].join('\n'));
 }
 
 function publicProvider() {
-  return { baseUrl: provider.baseUrl, model: provider.model, apiStyle: provider.apiStyle,
+  return { baseUrl: provider.baseUrl, model: provider.model, enabled: provider.enabled !== false, ...modelSettings(provider),
     hasKey: Boolean(runtimeProvider().apiKey), proactive: provider.proactive === true,
     updateRepo: provider.updateRepo || '', mirror: provider.mirror || 'auto',
-    loginSupported: app.isPackaged && ['win32', 'darwin'].includes(process.platform),
-    login: app.isPackaged && ['win32', 'darwin'].includes(process.platform) && app.getLoginItemSettings().openAtLogin,
+    loginSupported: app.isPackaged && ['win32', 'darwin', 'linux'].includes(process.platform),
+    login: loginEnabled(),
   };
 }
 
 const group = new PetGroup(catalog, {
+  displayName: pet => pets.get(pet.id)?.services.settings.petNickname || pet.name,
   reply: (pet, context) => {
     const config = pets.get(pet.id)?.services.runtime() || runtimeProvider();
     if (!config.apiKey || !config.model || config.enabled === false) return demoReply(pet, context);
-    return modelReply(pet, context, config);
+    return modelReply(pet, { ...context, userName: config.userName }, config);
   },
   onChanged: () => publish(),
 });
 
 function snapshot() {
   const { messages, busy } = group.snapshot();
-  return { messages, busy, provider: publicProvider(), characterErrors, pets: Array.from(pets, ([id, pet]) => ({
+  return { messages, busy, version: app.getVersion(), provider: publicProvider(), characterErrors, pets: Array.from(pets, ([id, pet]) => ({
     id, name: pet.services.view().characterName, avatar: pet.info.avatar, visible: pet.visible,
-    autonomous: pet.autonomous, scale: pet.scale,
+    autonomous: pet.autonomous, randomWalk: pet.randomWalk, scale: pet.scale,
     alwaysOnTop: pet.alwaysOnTop,
     actions: Object.entries(pet.info.actions).filter(([action]) => action !== 'idle').map(([action, data]) => ({ id: action, label: data.label })),
   })) };
@@ -128,9 +157,10 @@ function menu() {
   tray?.setContextMenu(Menu.buildFromTemplate([
     { label: '打开控制台', click: openControl },
     ...(availableUpdate?.updateAvailable ? [{ label: `新版本 ${availableUpdate.latestVersion}`, click: openControl }] : []),
-    ...Array.from(pets, ([id, pet]) => ({ label: pet.info.name, type: 'checkbox', checked: pet.visible,
+    ...Array.from(pets, ([id, pet]) => ({ label: pet.services.settings.petNickname || pet.info.name, type: 'checkbox', checked: pet.visible,
       click: (item) => changePet(id, { visible: item.checked }) })),
     { type: 'separator' },
+    { label: `大湾鸡桌宠 v${app.getVersion()}`, enabled: false },
     { label: '退出', click: () => app.quit() },
   ]));
 }
@@ -139,7 +169,7 @@ function windowOptions() {
   return { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false };
 }
 
-function openControl() {
+function openControl(selectedId) {
   if (!control || control.isDestroyed()) {
     control = new BrowserWindow({ width: 480, height: 552, minWidth: 410, minHeight: 450,
       title: '大湾鸡桌宠', backgroundColor: '#181a1e', webPreferences: windowOptions(),
@@ -158,7 +188,7 @@ function openControl() {
       else control.minimize();
     });
   } else {
-    control.webContents.send('dawanji:show-console');
+    control.webContents.send('dawanji:show-console', typeof selectedId === 'string' ? selectedId : null);
     if (control.isMinimized()) control.restore();
   }
   control.show();
@@ -183,7 +213,7 @@ function openTool(id, kind) {
     const [label, width, height] = windows[kind];
     win = new BrowserWindow({ title: `${pet.services.view().characterName} · ${label}`, width, height,
       resizable: kind !== 'scale', backgroundColor: '#191c21', webPreferences: windowOptions() });
-    toolWindows.set(win, { id, kind });
+    toolWindows.set(win, { id, kind, label });
     win.removeMenu();
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.on('page-title-updated', (event) => event.preventDefault());
@@ -199,6 +229,7 @@ function openTool(id, kind) {
   }
   win.show();
   win.focus();
+  if (kind === 'settings') sendToTools(id, 'tool:settings', { ...pet.services.view(), autoInteract: pet.autonomous }, 'settings');
   if (kind === 'chat') sendToTools(id, 'tool:history', pet.services.history(), 'chat');
   return win;
 }
@@ -291,11 +322,13 @@ function refreshCharacters() {
   const previousSettings = { ...saved.pets };
   for (const [id, pet] of pets) {
     if (JSON.stringify(pet.info) === JSON.stringify(discovered.catalog[id])) continue;
-    previousSettings[id] = { visible: pet.visible, scale: pet.scale, autonomous: pet.autonomous, alwaysOnTop: pet.alwaysOnTop,
+    previousSettings[id] = { visible: pet.visible, randomWalk: pet.randomWalk, scale: pet.scale, autonomous: pet.autonomous, alwaysOnTop: pet.alwaysOnTop,
       model: pet.services.settings,
       position: pet.window?.getPosition() || pet.position };
     pet.visible = false;
     clearTimeout(pet.timer);
+    clearTimeout(pet.walkTimer);
+    stopWalk(pet);
     closeBubble(pet);
     pet.window?.destroy();
     for (const [win, role] of toolWindows) if (role.id === id) win.destroy();
@@ -307,13 +340,15 @@ function refreshCharacters() {
     if (pets.has(info.id)) continue;
     catalog[info.id] = info;
     const setting = previousSettings[info.id] || {};
-    const pet = { info, visible: setting.visible !== false, autonomous: setting.autonomous !== false, ready: false,
+    const pet = { info, randomWalk: setting.randomWalk ?? (setting.model?.customized ? setting.model.roam === true : true),
+      directions: [], visible: setting.visible !== false, autonomous: setting.autonomous !== false, ready: false,
       alwaysOnTop: setting.alwaysOnTop !== false, scale: scaleOf(setting.scale) || 1,
       position: Array.isArray(setting.position) && setting.position.length === 2 && setting.position.every(Number.isFinite)
         ? setting.position : [work.x + work.width - (index % 4 + 1) * 210, work.y + work.height - (Math.floor(index / 4) + 1) * 230] };
     pets.set(info.id, pet);
     pet.services = new PetServices(info, dataDirectory, setting.model, {
       globalProvider: runtimeProvider,
+      recentActions: () => group.recentActions(info.id),
       preferencesChanged: () => sendToTools(info.id, 'tool:preferences', null, 'settings'),
       chatChanged: (value) => sendToTools(info.id, 'tool:history', value, 'chat'),
       playChatAction: (action, text) => playAction(info.id, action, 'chat', text),
@@ -321,6 +356,7 @@ function refreshCharacters() {
       officeRoot: process.env.DAWANJI_OFFICE_ROOT || app.getPath('desktop'),
     });
     if (pet.visible) openPet(pet);
+    scheduleWalk(pet);
     scheduleProactive(pet);
   }
   menu();
@@ -337,6 +373,7 @@ function changePet(id, input) {
   if (!pet) throw new Error('桌宠不存在');
   const scale = scaleOf(input.scale);
   if (scale) {
+    stopWalk(pet);
     pet.scale = scale;
     if (pet.window) pet.window.setBounds(constrain(pet, pet.window.getPosition()));
     sendToTools(id, 'tool:scale', scale, 'scale');
@@ -348,19 +385,33 @@ function changePet(id, input) {
   }
   if (typeof input.autonomous === 'boolean') {
     pet.autonomous = input.autonomous;
+    sendToTools(id, 'tool:settings', { autoInteract: pet.autonomous }, 'settings');
     scheduleProactive(pet);
+  }
+  if (typeof input.randomWalk === 'boolean') {
+    pet.randomWalk = input.randomWalk;
+    if (!pet.randomWalk) {
+      pet.services.settings.roam = false;
+      sendToTools(id, 'tool:settings', { roam: false }, 'settings');
+    }
+    stopWalk(pet);
+    scheduleWalk(pet);
   }
   if (typeof input.visible === 'boolean') {
     pet.visible = input.visible;
     if (pet.visible) openPet(pet);
     else {
+      stopWalk(pet);
+      pet.drag = null;
       pet.pending = null;
       closeBubble(pet);
       pet.window?.hide();
     }
     scheduleProactive(pet);
+    scheduleWalk(pet);
   }
   if (input.resetPosition === true) {
+    stopWalk(pet);
     const work = screen.getPrimaryDisplay().workArea;
     const index = [...pets.keys()].indexOf(id);
     pet.position = [work.x + work.width - (index % 4 + 1) * 210, work.y + work.height - (Math.floor(index / 4) + 1) * 230];
@@ -372,27 +423,32 @@ function changePet(id, input) {
   return snapshot();
 }
 
-function playAction(id, action, source = 'manual', speech = '') {
+function playAction(id, action, source = 'manual', speech = '', movement = null) {
   const pet = pets.get(id);
   if (!pet || !Object.hasOwn(pet.info.actions, action) || !pet.visible || !pet.ready) return false;
+  if (!movement) stopWalk(pet);
   const token = ++serial;
   pet.pending = source === 'proactive' ? { token, action } : null;
   if (speech) showBubble(pet, speech, source);
-  pet.window.webContents.send('dawanji:action', { token, action });
+  if (movement) movement.token = token;
+  pet.window.webContents.send('dawanji:action', { token, action, flip: movement?.plan.dx < 0 });
   return true;
 }
 
-async function proactive(pet, demoOnly = false) {
-  if (!pet.visible || !pet.ready || pet.thinking || !pet.info.auto.length) return false;
+async function proactive(pet, demoOnly = false, manual = false) {
+  if (!pet.visible || !pet.ready || pet.thinking || pet.walk || pet.drag || !pet.info.auto.length) return false;
   pet.thinking = true;
   try {
-    let action = pet.info.auto[Math.floor(Math.random() * pet.info.auto.length)];
+    const weight = id => pet.info.actions[id].autoWeight || 1;
+    let pick = Math.random() * pet.info.auto.reduce((total, id) => total + weight(id), 0);
+    let action = pet.info.auto.find(id => (pick -= weight(id)) < 0) || pet.info.auto[0];
     let text = '';
     const config = pet.services.runtime();
-    const timedSpeech = Date.now() - (pet.lastAiAt || 0) >= pet.services.settings.proactiveMinutes * 60_000;
-    if ((provider.proactive || pet.services.settings.proactive) && timedSpeech && config.enabled && config.apiKey && config.model && !demoOnly) {
+    const timedSpeech = manual || Date.now() - (pet.lastAiAt || 0) >= pet.services.settings.proactiveMinutes * 60_000;
+    const wantsSpeech = demoOnly || manual || (timedSpeech && (provider.proactive || pet.services.settings.proactive));
+    if (wantsSpeech && !demoOnly) pet.lastAiAt = Date.now();
+    if (wantsSpeech && config.enabled && config.apiKey && config.model && !demoOnly) {
       try {
-        pet.lastAiAt = Date.now();
         const context = pet.services.context(config, 'idle');
         delete context.preferences;
         const result = await modelReply(pet.info, context, config, 'proactive');
@@ -400,31 +456,84 @@ async function proactive(pet, demoOnly = false) {
         text = result.text;
       } catch (error) { console.error(error.message); }
     }
-    if (!text && (pet.services.settings.proactive || demoOnly)) text = pet.info.demo.text;
+    if (pet.drag || !pet.visible || (!manual && !demoOnly && (!pet.autonomous || group.busy || pet.services.busy))) return false;
+    if (!text && wantsSpeech) text = pet.info.demo.text;
     const played = pets.get(pet.info.id) === pet && playAction(pet.info.id, action, 'proactive', text);
-    if (played && pet.services.settings.roam && !demoOnly && !pet.drag && config.enabled) moveAround(pet, config).catch(() => {});
     return played;
   } finally { pet.thinking = false; }
 }
 
-async function moveAround(pet, config) {
-  if (!config.apiKey || !config.model || Date.now() - (pet.lastRoamAt || 0) < 4 * 60_000) return;
-  pet.lastRoamAt = Date.now();
-  const { requestResponse, outputTextFromPayload } = require('./ai-runtime');
-  const { payload } = await requestResponse({ ...config, instructions: `你是${pet.info.name}。只返回 left、right、up、down 或 stay。`,
-    input: '可选择走一小段，或留在原地。', maxOutputTokens: 32, timeoutMs: 12000 });
-  const vector = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[outputTextFromPayload(payload).trim().toLowerCase()];
-  if (!Array.isArray(vector) || !pet.visible || pet.drag) return;
-  const [x, y] = pet.window.getPosition();
-  const end = constrain(pet, [x + vector[0] * 95, y + vector[1] * 95]);
-  if (end.x === x && end.y === y) return;
-  const walking = Object.hasOwn(pet.info.actions, 'run') ? 'run' : pet.info.auto[0];
-  if (walking) playAction(pet.info.id, walking, 'proactive');
-  for (let step = 1; step <= 10; step++) {
-    if (!pet.visible || pet.drag || pet.window.isDestroyed()) break;
-    pet.window.setPosition(Math.round(x + (end.x - x) * step / 10), Math.round(y + (end.y - y) * step / 10));
-    await new Promise((resolve) => setTimeout(resolve, 55));
+function stopWalk(pet) {
+  if (!pet.walk) return;
+  clearTimeout(pet.walk.timer);
+  if (pet.pending?.token === pet.walk.token) pet.pending = null;
+  pet.walk = null;
+}
+
+function scheduleWalk(pet) {
+  clearTimeout(pet.walkTimer);
+  if (stopping || !pet.visible || !pet.randomWalk || pets.get(pet.info.id) !== pet) return;
+  if (!['run', 'tiptoe', 'sidestep', 'walk'].some(action => pet.info.actions[action])) return;
+  pet.walkTimer = setTimeout(() => {
+    startWalk(pet, false).catch(error => console.error(error.message));
+    scheduleWalk(pet);
+  }, (4 + Math.random() * 5) * 60000);
+}
+
+async function startWalk(pet, manual) {
+  if (!pet?.visible || !pet.ready || pet.drag || pet.walk || pet.thinking || stopping) return false;
+  if (!manual && (!pet.randomWalk || pet.services.busy || group.busy)) return false;
+  const walk = {};
+  pet.walk = walk;
+  let suggestion;
+  const config = pet.services.runtime();
+  if (!manual && pet.services.settings.roam && config.enabled && config.apiKey && config.model) {
+    walk.awaitingModel = true;
+    const bounds = pet.window.getBounds();
+    const { requestResponse, outputTextFromPayload } = require('./ai-runtime');
+    try {
+      const { payload } = await requestResponse({ ...config, maxOutputTokens: 96, timeoutMs: 12000,
+        instructions: '为桌宠选一次散步。仅输出 JSON，move 选 left/right/up/down/stay，distance 为 40–200，action 选可用动作。',
+        input: JSON.stringify({ space: room(bounds, screen.getDisplayMatching(bounds).workArea), recent: pet.directions,
+          actions: ['run', 'tiptoe', 'sidestep', 'walk'].filter(id => pet.info.actions[id]) }) });
+      const text = outputTextFromPayload(payload).trim().toLowerCase();
+      suggestion = text.startsWith('{') ? JSON.parse(text) : { move: text };
+    } catch { /* Local walking still works when the model is offline. */ }
   }
+  if (pet.walk !== walk) return false;
+  walk.awaitingModel = false;
+  if (!manual && (pet.services.busy || group.busy)) { stopWalk(pet); return false; }
+  const bounds = pet.window.getBounds();
+  walk.plan = chooseWalk({ bounds, area: screen.getDisplayMatching(bounds).workArea,
+    actions: pet.info.actions, recent: pet.directions, suggestion });
+  if (!walk.plan || !playAction(pet.info.id, walk.plan.action, 'proactive', '', walk)) {
+    stopWalk(pet);
+    return false;
+  }
+  // Wait for the first visible frame before moving the native window.
+  walk.timer = setTimeout(() => stopWalk(pet), 4000);
+  return true;
+}
+
+function animateWalk(pet) {
+  const walk = pet.walk;
+  clearTimeout(walk.timer);
+  const { dx, dy, direction } = walk.plan;
+  const [x, y] = pet.window.getPosition();
+  pet.directions = [...pet.directions, direction].slice(-2);
+  let step = 0;
+  const advance = () => {
+    if (pet.walk !== walk || pet.window.isDestroyed()) return;
+    step++;
+    const target = constrain(pet, [x + dx * step / 16, y + dy * step / 16]);
+    pet.window.setPosition(target.x, target.y);
+    if (step < 16) walk.timer = setTimeout(advance, 55);
+    else {
+      stopWalk(pet);
+      scheduleSave();
+    }
+  };
+  advance();
 }
 
 function checkReminders() {
@@ -443,23 +552,35 @@ function checkReminders() {
 }
 
 function pollCategory() {
-  if (process.platform !== 'win32' || !Array.from(pets.values()).some((pet) => pet.services.settings.shareContext)) return;
-  const script = app.isPackaged ? path.join(process.resourcesPath, 'windows-context.ps1')
-    : path.join(__dirname, '../../pets/yunduo/src/windows-context.ps1');
-  execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', script], { windowsHide: true, timeout: 3500 }, (error, output) => {
-    if (!error) {
-      try { lastCategory = categorizeProcess(JSON.parse(output).processName); } catch {}
-    }
-  });
+  if (!Array.from(pets.values()).some(pet => pet.services.settings.shareContext)) return;
+  const update = (error, output) => {
+    if (!error) lastCategory = categorizeProcess(output.trim());
+  };
+  const options = { windowsHide: true, timeout: 3500 };
+  if (process.platform === 'darwin') {
+    execFile('/usr/bin/osascript', ['-e', 'tell application "System Events" to get name of first application process whose frontmost is true'], options, update);
+  } else if (process.platform === 'linux') {
+    execFile('xdotool', ['getactivewindow', 'getwindowpid'], options, (error, output) => {
+      if (!error && /^\d+$/.test(output.trim())) execFile('ps', ['-p', output.trim(), '-o', 'comm='], options, update);
+    });
+  } else if (process.platform === 'win32') {
+    const script = app.isPackaged ? path.join(process.resourcesPath, 'windows-context.ps1')
+      : path.join(__dirname, '../../pets/yunduo/src/windows-context.ps1');
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', script], options, (error, output) => {
+      if (!error) {
+        try { update(null, JSON.parse(output).processName || ''); } catch {}
+      }
+    });
+  }
 }
 
 function scheduleProactive(pet) {
   clearTimeout(pet.timer);
-  if (!pet.visible || !pet.autonomous || !pet.info.auto.length || smoke) return;
+  if (stopping || !pet.visible || !pet.autonomous || !pet.info.auto.length || smoke) return;
   pet.timer = setTimeout(async () => {
-    if (pet.autonomous) await proactive(pet);
+    if (pet.autonomous && !pet.services.busy && !group.busy) await proactive(pet);
     scheduleProactive(pet);
-  }, (60 + Math.random() * 60) * 1000);
+  }, (50 + Math.random() * 70) * 1000);
 }
 
 function petFrom(event) {
@@ -479,6 +600,10 @@ ipcMain.handle('dawanji:init', (event) => {
 ipcMain.handle('dawanji:pet', (event, id, settings) => { controlOnly(event); return changePet(id, settings || {}); });
 ipcMain.handle('dawanji:open-tool', (event, id, kind) => { controlOnly(event); openTool(id, kind); });
 ipcMain.handle('dawanji:play', (event, id, action) => { controlOnly(event); return playAction(id, action); });
+ipcMain.handle('dawanji:walk', (event, id) => {
+  controlOnly(event);
+  return startWalk(pets.get(id), true);
+});
 ipcMain.handle('dawanji:demo-action', (event, id) => {
   controlOnly(event);
   const pet = pets.get(id);
@@ -499,6 +624,15 @@ ipcMain.handle('dawanji:reload-characters', (event) => {
   scheduleSave();
   return state;
 });
+ipcMain.handle('dawanji:probe', (event, raw, search) => {
+  controlOnly(event);
+  const saved = runtimeProvider();
+  const apiKey = raw.apiKey || (raw.clearKey ? '' : saved.apiKey);
+  if (!raw.apiKey && apiKey && new URL(raw.baseUrl).origin !== new URL(saved.baseUrl).origin) {
+    throw new Error('切换接口服务商后，请重新输入密钥');
+  }
+  return probeModel({ baseUrl: raw.baseUrl, model: raw.model, apiKey, limits: checkedModel(raw) }, search);
+});
 ipcMain.handle('dawanji:provider', (event, raw = {}) => {
   controlOnly(event);
   const baseUrl = String(raw.baseUrl || '').trim();
@@ -510,8 +644,13 @@ ipcMain.handle('dawanji:provider', (event, raw = {}) => {
     key = safeStorage.encryptString(String(raw.apiKey).trim()).toString('base64');
   }
   if (key && (!baseUrl || !model)) throw new Error('请同时填写接口地址和模型');
-  provider = { ...provider, baseUrl, model, key, apiStyle: ['responses', 'chat'].includes(raw.apiStyle) ? raw.apiStyle : 'auto', proactive: raw.proactive === true };
+  if (key && !raw.apiKey && provider.baseUrl && new URL(baseUrl).origin !== new URL(provider.baseUrl).origin) {
+    throw new Error('切换接口服务商后，请重新输入密钥');
+  }
+  provider = { ...provider, ...checkedModel({ ...provider, ...raw }), baseUrl, model, key,
+    enabled: raw.enabled !== false, proactive: raw.proactive === true };
   writeSettings();
+  for (const [id, pet] of pets) sendToTools(id, 'tool:settings', pet.services.view());
   publish();
   return publicProvider();
 });
@@ -522,7 +661,7 @@ ipcMain.handle('dawanji:system', (event, raw = {}) => {
   if (provider.updateRepo !== repo) provider.lastUpdateAt = 0;
   provider.updateRepo = repo;
   provider.mirror = ['auto', 'direct', 'ghfast', 'ghproxy', 'ghproxyNet'].includes(raw.mirror) ? raw.mirror : 'auto';
-  if (publicProvider().loginSupported && typeof raw.login === 'boolean') app.setLoginItemSettings({ openAtLogin: raw.login });
+  if (publicProvider().loginSupported && typeof raw.login === 'boolean' && raw.login !== loginEnabled()) setLogin(raw.login);
   availableUpdate = null;
   writeSettings();
   scheduleUpdateCheck();
@@ -595,10 +734,15 @@ ipcMain.handle('tool:request', (event, command, payload) => {
     ['settings', [['get', (pet) => ({ ...pet.services.view(), updateRepo: provider.updateRepo || '' })],
       ['save', (pet) => {
         const updated = pet.services.saveSettings(payload);
-        if (typeof payload.updateRepo === 'string') provider.updateRepo = updateRepo(payload.updateRepo);
+        if (!updated.roam && pet.walk?.awaitingModel) stopWalk(pet);
+        if (payload.roam === true && !pet.randomWalk) changePet(pet.info.id, { randomWalk: true });
         if (typeof payload.autoInteract === 'boolean') changePet(pet.info.id, { autonomous: payload.autoInteract });
         writeSettings();
+        for (const [win, role] of toolWindows) {
+          if (role.id === pet.info.id && !win.isDestroyed()) win.setTitle(`${updated.characterName} · ${role.label}`);
+        }
         sendToTools(pet.info.id, 'tool:settings', updated);
+        menu();
         scheduleProactive(pet);
         publish();
         return updated;
@@ -612,7 +756,7 @@ ipcMain.handle('tool:request', (event, command, payload) => {
       }], ['clearPreferences', (pet) => { pet.services.preferences = preferences.emptyStore(); return pet.services.writePreferences(); }]]],
     ['chat', [['get', (pet) => pet.services.view()], ['history', (pet) => pet.services.history()],
       ['send', (pet) => pet.services.chat(payload)], ['clear', (pet) => pet.services.clearChat()],
-      ['file', (pet) => readAttachment(payload, pet.services.settings.supportsImages)],
+      ['file', (pet) => readAttachment(payload, pet.services.runtime().limits.supportsImages)],
       ['output', (pet) => pet.services.openOutput(payload)], ['link', (pet) => pet.services.openLink(payload)]]],
     ['schedule', [['list', (pet) => pet.services.schedule.list()], ['actions', actionChoices],
       ['create', (pet) => pet.services.schedule.create({ ...payload, action: pet.services.validAction(payload?.action) })],
@@ -638,18 +782,24 @@ ipcMain.on('dawanji:painted', (event, token) => {
   const pet = petFrom(event);
   if (!pet?.pending || pet.pending.token !== token || !pet.visible) return;
   group.recordAction(pet.info.id, pet.pending.action);
+  if (pet.walk?.token === token) animateWalk(pet);
   pet.pending = null;
 });
 ipcMain.on('dawanji:drag', (event, phase, position) => {
   const pet = petFrom(event);
   if (!pet || !Array.isArray(position) || position.length !== 2 || !position.every(Number.isFinite)) return;
   if (phase === 'begin') {
+    stopWalk(pet);
+    pet.pending = null;
     const [x, y] = pet.window.getPosition();
     pet.drag = [x - position[0], y - position[1]];
   } else if (phase === 'move' && pet.drag) {
     const { x, y } = constrain(pet, [position[0] + pet.drag[0], position[1] + pet.drag[1]]);
     pet.window.setPosition(x, y);
-  } else if (phase === 'end') pet.drag = null;
+  } else if (phase === 'end') {
+    pet.drag = null;
+    scheduleSave();
+  }
 });
 ipcMain.on('dawanji:click', async (event, doubleClick) => {
   const pet = petFrom(event);
@@ -661,7 +811,10 @@ ipcMain.on('dawanji:click', async (event, doubleClick) => {
     playAction(pet.info.id, action, 'proactive', pet.info.demo.text);
     return;
   }
-  if (Date.now() - (pet.lastClickAiAt || 0) < 15000) return;
+  if (Date.now() - (pet.lastClickAiAt || 0) < 15000) {
+    showBubble(pet, pet.info.demo.text, 'proactive');
+    return;
+  }
   pet.lastClickAiAt = Date.now();
   pet.thinking = true;
   try {
@@ -674,15 +827,19 @@ ipcMain.on('dawanji:open-controls', (event) => {
   const pet = petFrom(event);
   if (!pet) return;
   Menu.buildFromTemplate([
-    { label: '打开控制台', click: openControl },
+    { label: '打开控制台', click: () => openControl(pet.info.id) },
     { type: 'separator' },
     ...[['gallery', '动作画廊'], ['chat', '聊天与办公'], ['settings', 'AI 与角色'], ['schedule', '日程'], ['scale', '显示大小']]
       .map(([kind, label]) => ({ label, click: () => openTool(pet.info.id, kind) })),
+    { label: '动作', submenu: actionChoices(pet).map(({ id, label }) => ({ label, click: () => playAction(pet.info.id, id) })) },
+    { label: '走一走', click: () => startWalk(pet, true) },
+    { label: '随机移动', type: 'checkbox', checked: pet.randomWalk, click: item => changePet(pet.info.id, { randomWalk: item.checked }) },
     { label: '继续气泡话题', enabled: Boolean(pet.speech), click: () => continueSpeech(pet) },
-    { label: '立即回应', click: () => proactive(pet) },
+    { label: '立即回应', click: () => proactive(pet, false, true) },
     { label: '始终置顶', type: 'checkbox', checked: pet.alwaysOnTop, click: (item) => changePet(pet.info.id, { alwaysOnTop: item.checked }) },
     { label: '回到右下角', click: () => changePet(pet.info.id, { resetPosition: true }) },
     { label: '隐藏', click: () => changePet(pet.info.id, { visible: false }) },
+    { label: '退出程序', click: () => app.quit() },
   ]).popup({ window: pet.window });
 });
 ipcMain.on('dawanji:continue-speech', (event) => {
@@ -728,6 +885,8 @@ app.on('before-quit', () => {
   clearTimeout(saveTimer);
   for (const pet of pets.values()) {
     clearTimeout(pet.timer);
+    clearTimeout(pet.walkTimer);
+    stopWalk(pet);
     closeBubble(pet);
   }
   if (provider && !smoke) {

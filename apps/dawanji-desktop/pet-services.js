@@ -3,7 +3,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { app, clipboard, powerMonitor, safeStorage, shell } = require('electron');
 const {
-  chatAttachments, createChatInteraction, createInteraction, executeOfficeTool, modelSettings, normalizeBaseUrl,
+  actionReply, chatAttachments, createChatInteraction, executeOfficeTool, modelSettings, normalizeBaseUrl,
   preferences, requestResponse, roleSettings, ScheduleService, tokenCount, userCall,
 } = require('./ai-runtime');
 
@@ -21,6 +21,28 @@ function localDateTime(date = new Date()) {
   const prefix = new Date(date.getTime() + offset * 60_000).toISOString().slice(0, 19);
   const pad = (number) => String(number).padStart(2, '0');
   return `${prefix}${offset < 0 ? '-' : '+'}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
+}
+
+function checkedModel(values) {
+  for (const [key, title, min, max] of [['contextTokens', '上下文', 4096, 2000000], ['maxOutputTokens', '输出', 64, 32768]]) {
+    if (values[key] === undefined) continue;
+    const count = tokenCount(values[key], 0);
+    if (count < min || count > max) throw new Error(`${title}应在 ${min} 到 ${max} tokens 之间`);
+  }
+  const limits = modelSettings(values);
+  if (tokenCount(values.maxOutputTokens, 0) > limits.contextTokens - 2048) throw new Error('请为输入和角色资料预留至少 2048 tokens');
+  return limits;
+}
+
+async function probeModel(config, search) {
+  if (!config.baseUrl || !config.apiKey || !config.model) throw new Error('请填写 API 地址、模型和密钥');
+  if (search && config.limits.apiStyle === 'chat') throw new Error('搜索检测需要 Responses 接口');
+  const result = await requestResponse({ ...config, purpose: search ? 'search-probe' : 'probe',
+    instructions: '只回复 OK', input: '连接测试', maxOutputTokens: 64 });
+  if (result.payload?.error || !result.payload?.output_text && !result.payload?.output && !result.payload?.choices) {
+    throw new Error('接口没有返回有效的模型响应');
+  }
+  return { style: result.style, text: '接口已响应', searched: result.payload.output?.some(item => item.type === 'web_search_call') === true };
 }
 
 function settingsValues(payload) {
@@ -41,12 +63,12 @@ function matchingPath(root, requested) {
 }
 
 class PetServices {
-  constructor(pet, dataDirectory, saved, { preferencesChanged, chatChanged, globalProvider, playChatAction, category, officeRoot }) {
+  constructor(pet, dataDirectory, saved, { preferencesChanged, chatChanged, globalProvider, playChatAction, category, officeRoot, recentActions }) {
     this.pet = pet;
     this.directory = path.join(dataDirectory, 'roles', pet.id);
     this.preferences = preferences.maintain(preferences.load(this.directory));
     this.schedule = new ScheduleService(path.join(this.directory, 'schedules.json'));
-    this.settings = { ...settingsValues(saved || {}), key: saved?.key || '', customized: saved?.customized === true };
+    this.settings = { ...settingsValues(saved || {}), useShared: saved?.useShared ?? !saved?.customized, key: saved?.key || '', customized: saved?.customized === true };
     this.officeRoot = path.join(officeRoot, '桌宠办公', pet.id);
     this.messages = [];
     this.memory = [];
@@ -56,6 +78,7 @@ class PetServices {
     this.globalProvider = globalProvider;
     this.playChatAction = playChatAction;
     this.category = category;
+    this.recentActions = recentActions;
   }
 
   actions() { return Object.keys(this.pet.actions); }
@@ -65,46 +88,58 @@ class PetServices {
     return Object.hasOwn(this.pet.actions, 'wave') ? 'wave' : 'idle';
   }
 
-  runtime(overrides = {}, connectionTest = false) {
+  runtime(overrides = {}) {
     const shared = this.globalProvider();
-    const merged = settingsValues({ ...this.settings, ...overrides });
-    const apiKey = shortText(overrides.apiKey, 2000) || decrypt(this.settings.key) || shared.apiKey;
-    return {
-      baseUrl: merged.baseUrl || shared.baseUrl,
-      model: merged.model || shared.model,
-      apiKey,
-      limits: modelSettings({ ...merged, apiStyle: merged.baseUrl ? merged.apiStyle : shared.apiStyle }),
-      enabled: merged.enabled || (!this.settings.customized && Boolean(shared.apiKey)) || connectionTest,
-      userName: userCall(merged),
-    };
+    const merged = { ...this.settings, ...overrides };
+    const useShared = merged.useShared;
+    const baseUrl = useShared ? shared.baseUrl : merged.baseUrl || shared.baseUrl;
+    const model = useShared ? shared.model : merged.model || shared.model;
+    const sameEndpoint = !baseUrl || !shared.baseUrl || baseUrl === shared.baseUrl || new URL(baseUrl).origin === new URL(shared.baseUrl).origin;
+    if (!useShared && this.settings.key && !overrides.apiKey && !overrides.clearKey && this.settings.baseUrl && baseUrl &&
+      new URL(baseUrl).origin !== new URL(this.settings.baseUrl).origin && merged.key === this.settings.key) {
+      throw new Error('切换角色接口服务商后，请重新输入密钥');
+    }
+    const fallback = sameEndpoint ? shared.apiKey : '';
+    const ownKey = shortText(overrides.apiKey, 2000) || (overrides.clearKey || useShared ? '' : decrypt(merged.key));
+    const apiKey = useShared ? shared.apiKey : ownKey || fallback;
+    const enabled = merged.customized ? merged.enabled : Boolean(shared.apiKey);
+    return { baseUrl, model, apiKey, enabled: enabled && (!useShared || shared.enabled),
+      limits: useShared ? shared.limits : modelSettings(merged), userName: userCall(merged) };
   }
 
   view() {
     const { key, customized, ...settings } = this.settings;
     const runtime = this.runtime();
-    return { ...settings, enabled: runtime.enabled, hasApiKey: Boolean(runtime.apiKey), characterName: settings.petNickname || this.pet.name };
+    const { apiKey, ...shared } = this.globalProvider();
+    return { ...settings, ...runtime.limits, enabled: runtime.enabled, hasApiKey: Boolean(runtime.apiKey),
+      ownModel: { ...modelSettings(settings), baseUrl: settings.baseUrl, model: settings.model, hasKey: Boolean(key) },
+      shared: { ...shared.limits, baseUrl: shared.baseUrl, model: shared.model, hasKey: Boolean(apiKey) },
+      characterName: settings.petNickname || this.pet.name };
   }
 
   saveSettings(payload = {}) {
+    const useShared = payload.useShared ?? this.settings.useShared;
     const next = settingsValues({ ...this.settings, ...payload });
-    if (next.baseUrl) normalizeBaseUrl(next.baseUrl);
-    for (const [field, min, max] of [['contextTokens', 4096, 2_000_000], ['maxOutputTokens', 64, 32768]]) {
-      if (payload[field] !== undefined) {
-        const value = tokenCount(payload[field], 0);
-        if (value < min || value > max) throw new Error(`${field === 'contextTokens' ? '上下文' : '输出'}应在 ${min} 到 ${max} tokens 之间`);
+    let key = payload.clearKey && !useShared ? '' : this.settings.key;
+    if (useShared) {
+      next.baseUrl = this.settings.baseUrl;
+      next.model = this.settings.model;
+      Object.assign(next, modelSettings(this.settings));
+    } else {
+      if (next.baseUrl) normalizeBaseUrl(next.baseUrl);
+      Object.assign(next, checkedModel({ ...this.settings, ...payload }));
+      const supplied = shortText(payload.apiKey, 2000);
+      if (supplied) {
+        if (!safeStorage.isEncryptionAvailable()) throw new Error('当前系统安全存储不可用');
+        key = safeStorage.encryptString(supplied).toString('base64');
       }
     }
-    let key = payload.clearKey ? '' : this.settings.key;
-    const supplied = shortText(payload.apiKey, 2000);
-    if (supplied) {
-      if (!safeStorage.isEncryptionAvailable()) throw new Error('当前系统安全存储不可用');
-      key = safeStorage.encryptString(supplied).toString('base64');
-    }
-    const defaults = this.globalProvider();
-    if (next.enabled && (!(next.baseUrl || defaults.baseUrl) || !(next.model || defaults.model) || !(decrypt(key) || defaults.apiKey))) {
+    const settings = { ...next, key, useShared, customized: true };
+    const actual = this.runtime(settings);
+    if (next.enabled && !useShared && (!actual.baseUrl || !actual.model || !actual.apiKey)) {
       throw new Error('启用 AI 前请填写模型、接口和密钥，或配置程序默认模型');
     }
-    this.settings = { ...next, key, customized: true };
+    this.settings = settings;
     return this.view();
   }
 
@@ -116,19 +151,13 @@ class PetServices {
       idleSeconds: powerMonitor.getSystemIdleTime(), appCategory: this.settings.shareContext ? this.category() : '未共享',
       role: { name: this.pet.name, selfReference: this.pet.selfReference },
       preferences: preferences.promptItems(this.preferences),
+      activities: this.recentActions(),
     };
   }
 
   async connection(payload, search = false) {
-    const config = this.runtime(payload, true);
-    if (!config.apiKey || !config.model) throw new Error('请填写模型与密钥');
-    if (search) {
-      if (config.limits.apiStyle === 'chat') throw new Error('搜索检测使用 Responses 接口');
-      await requestResponse({ ...config, purpose: 'search-probe', instructions: '只回复 OK', input: '连接测试', maxOutputTokens: 64 });
-      return true;
-    }
-    return createInteraction({ ...config, profile: { proactiveBrief: this.pet.brief },
-      context: this.context(config, 'api-test'), allowedActions: this.actions() });
+    if (!payload.useShared) checkedModel(payload);
+    return probeModel(this.runtime(payload), search);
   }
 
   history() {
@@ -154,11 +183,11 @@ class PetServices {
 
   async chat(payload = {}) {
     const input = typeof payload === 'string' ? { text: payload } : payload;
-    const attachments = chatAttachments(input?.attachments, this.settings.supportsImages);
+    const config = this.runtime();
+    const attachments = chatAttachments(input?.attachments, config.limits.supportsImages);
     const text = shortText(input?.text || (attachments.length ? '请看看这些附件。' : ''), 2000);
     if (!text) throw new Error('消息为空');
     if (this.busy) throw new Error('请等待本轮回复结束');
-    const config = this.runtime();
     if (attachments.length && (!config.enabled || !config.apiKey || !config.model)) throw new Error('启用模型后再发送附件');
     this.busy = true;
     const user = { role: 'user', text, attachments };
@@ -168,7 +197,7 @@ class PetServices {
       let result = { text: this.pet.demo.text, action: this.pet.demo.action };
       if (config.enabled && config.apiKey && config.model) {
         for (let round = 0; round < 3; round++) {
-          result = await createChatInteraction({ ...config, profile: { summary: this.pet.brief, persona: this.pet.persona },
+          result = await createChatInteraction({ ...config, profile: this.pet.profile,
             context: this.context(config), allowedActions: this.actions(), history: working });
           if (!result.tool) break;
           let output;
@@ -182,6 +211,7 @@ class PetServices {
           if (round === 2 && !output.ok) result.text = output.message;
         }
       }
+      result = actionReply(result, this.actions());
       const remembered = attachments.length ? [] : preferences.merge(this.preferences, result.memory || []);
       if (remembered.length) this.writePreferences();
       const assistant = { role: 'assistant', text: result.text, toolResults, remembered };
@@ -242,4 +272,4 @@ class PetServices {
   }
 }
 
-module.exports = { PetServices, localDateTime };
+module.exports = { PetServices, localDateTime, checkedModel, probeModel };

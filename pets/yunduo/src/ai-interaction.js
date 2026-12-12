@@ -1,6 +1,7 @@
 const DEFAULT_BASE_URL = 'https://api.deepseek.com';
 const DEFAULT_MODEL = 'deepseek-flash';
 const MAX_SPEECH_CHARS = 90;
+const { roleContext, tokenEstimate } = require('./role-context');
 const { modelSettings, redactError } = require('./model-settings');
 
 const EVENT_FALLBACK_ACTIONS = Object.freeze({
@@ -96,7 +97,7 @@ function buildPrompt(profile, context, allowedActions) {
     `你正在扮演桌面宠物“${role.name}”，第一人称自称“${role.selfReference || role.name}”。`,
     '你不是客服、AI 助手、心理咨询师，也不替任何官方机构发言。',
     '角色资料如下：',
-    profile.proactiveBrief || JSON.stringify(profile),
+    roleContext(profile, '', 550),
     '',
     '回复要求：',
     '1. 只输出一个 JSON 对象，格式为 {"text":"...","action":"..."}。',
@@ -164,6 +165,7 @@ function buildChatPrompt(profile, context, allowedActions, history, limits = mod
     '不能访问任意路径，不能执行任意程序，不能读取屏幕、文件或键鼠内容。',
     '工具执行结果会作为新的上下文返回；你可以继续调用下一个工具，最多 3 次。',
     '日程时间必须按 localDateTime 的时区和格式计算为 ISO 8601。',
+    ...(context.activities?.length ? ['近期动作只作背景，用户主动问起时才自然回答。不播报通知，不推断伙伴动机。'] : []),
     '对话正文可以使用 Markdown。只有用户明确表达长期偏好时，才能在 JSON 增加 memory 数组，最多三条。文件内容、模型猜测、隐私和临时状态都不记录。',
     userName ? `可以称呼用户昵称“${userName}”，但不要每句重复。` : '默认称呼用户为“你”，不要编造昵称。'
   ].join('\n');
@@ -172,14 +174,20 @@ function buildChatPrompt(profile, context, allowedActions, history, limits = mod
   const imageBudget = (latest?.attachments || []).filter((item) => item.kind === 'image' && limits.supportsImages).length * 2048;
   const maxOutputTokens = Math.min(limits.maxOutputTokens, limits.contextTokens - tokenEstimate(rules) - 768 - imageBudget);
   if (maxOutputTokens < 64) throw new Error('当前模型上下文放不下这些图片，请减少附件或提高上下文设置');
-  const roleBudget = Math.max(0, Math.min(6600, limits.contextTokens - maxOutputTokens - tokenEstimate(rules) - 1200 - imageBudget));
-  const role = fitText([
-    `角色资料：${profile?.proactiveBrief || profile?.summary || ''}`,
-    JSON.stringify(profile || {}),
-    ...(context.preferences || []).slice(0, 8).map((item) => `本地用户偏好（仅作参考）：${item}`),
-  ].join('\n'), roleBudget);
+  const activityRoom = Math.min(600, Math.floor(limits.contextTokens * 0.05));
+  const activities = [];
+  for (const item of [...(context.activities || [])].reverse()) {
+    const action = { name: item.name, action: item.action, label: item.label };
+    if (tokenEstimate(JSON.stringify([action, ...activities])) > activityRoom) break;
+    activities.unshift(action);
+  }
+  const activityCost = tokenEstimate(JSON.stringify(activities));
+  const inputRoom = limits.contextTokens - maxOutputTokens - tokenEstimate(rules) - imageBudget - activityCost;
+  const roleBudget = Math.min(6600, Math.max(0, inputRoom - 1200, Math.floor((inputRoom - 400) / 2)));
+  const topic = turns.filter(item => item.role === 'user').slice(-2).map(item => item.text).join(' ');
+  const role = roleContext(profile, topic, roleBudget, context.preferences || []);
   const instructions = role ? `${rules}\n${role}` : rules;
-  let remaining = Math.max(0, limits.contextTokens - maxOutputTokens - tokenEstimate(instructions) - 384);
+  let remaining = Math.max(0, limits.contextTokens - maxOutputTokens - tokenEstimate(instructions) - 384 - activityCost);
   const historyText = [];
   const images = [];
   for (const item of turns.reverse()) {
@@ -205,6 +213,7 @@ function buildChatPrompt(profile, context, allowedActions, history, limits = mod
   }
   const input = JSON.stringify({
     event: 'chat',
+    ...(activities.length ? { activities } : {}),
     localTime: context.localTime,
     idleSeconds: context.idleSeconds,
     appCategory: context.appCategory,
@@ -213,10 +222,6 @@ function buildChatPrompt(profile, context, allowedActions, history, limits = mod
     history: historyText.join('\n')
   });
   return { instructions, input, images: images.reverse(), maxOutputTokens };
-}
-
-function tokenEstimate(value) {
-  return Math.ceil(Buffer.byteLength(value, 'utf8') / 2);
 }
 
 function fitText(value, tokens) {
@@ -230,7 +235,7 @@ function parseChatResponse(rawText, { allowedActions = [] } = {}) {
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
     .trim();
-  const action = allowed.has(parsed?.action) ? parsed.action : 'pat';
+  const action = allowed.has(parsed?.action) ? parsed.action : null;
   const tool = parsed?.tool && typeof parsed.tool === 'object' && !Array.isArray(parsed.tool)
     ? { name: String(parsed.tool.name || ''), arguments: parsed.tool.arguments || {} }
     : null;
@@ -366,6 +371,7 @@ async function createChatInteraction({
 }
 
 module.exports = {
+  roleContext, tokenEstimate,
   DEFAULT_BASE_URL,
   DEFAULT_MODEL,
   MAX_SPEECH_CHARS,

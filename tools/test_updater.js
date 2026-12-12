@@ -65,11 +65,24 @@ async function main() {
   assert.equal(U.buildDownloadUrls(githubUrl, 'auto').length, 4);
   assert.throws(() => U.buildDownloadUrls('https://example.com/update.zip', 'auto'));
 
-  const live = await U.checkForUpdates({ currentVersion: '1.2.0' });
-  assert.equal(live.updateAvailable, true);
-  assert.ok(live.asset);
-  const releaseHash = await U.resolveExpectedSha256({ asset: live.asset, release: live.release });
-  assert.match(releaseHash, /^[a-f0-9]{64}$/);
+  // A new architecture must be testable before its first public release exists.
+  const matrix = [
+    ['win32', 'x64', 'win-x64.exe'], ['win32', 'arm64', 'win-arm64.exe'],
+    ['darwin', 'x64', 'mac-x64.dmg'], ['darwin', 'arm64', 'mac-arm64.dmg'],
+    ['linux', 'x64', 'linux-x86_64.AppImage'], ['linux', 'arm64', 'linux-arm64.AppImage'],
+  ];
+  const assets = matrix.map(([, , suffix]) => ({ ...zip, name: `yunduo-desktop-pet-2.1.0-${suffix}` }));
+  const fetchImpl = async url => {
+    assert.match(url, /api\.github\.com\/repos\/KindLittleTurtle\/yunduo-desktop-pet\/releases/);
+    return Response.json([release('dawanji-v3.0.0'), release('v2.1.0', assets), release('v2.0.0')]);
+  };
+  for (const [platform, arch, suffix] of matrix) {
+    const update = await U.checkForUpdates({ currentVersion: '2.0.0', platform, arch, installer: true, fetchImpl });
+    assert.equal(update.updateAvailable, true);
+    assert.equal(update.latestVersion, '2.1.0');
+    assert.equal(update.asset.name, `yunduo-desktop-pet-2.1.0-${suffix}`);
+    assert.equal(await U.resolveExpectedSha256(update), 'a'.repeat(64));
+  }
 
   const payload = Buffer.from('fake-update-payload-for-hash-check');
   const expectedHash = crypto.createHash('sha256').update(payload).digest('hex');
@@ -104,7 +117,7 @@ async function main() {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 
-  console.log('OK: updater version, release selection, GitHub API and download verification');
+  console.log('OK: updater version, release selection for six targets and download verification');
 }
 
 main().catch((error) => {

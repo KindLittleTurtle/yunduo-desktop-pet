@@ -10,6 +10,62 @@
     "manifest": "@workspace/pets/yunduo/assets/pet.json",
     "file": "@workspace/pets/yunduo/assets/spritesheet.webp"
   },
-  "auto": ["wave", "bored", "laugh", "think", "shy"],
-  "demo": { "text": "朵朵在这里，慢慢说，我陪你。", "action": "wave" }
+  "auto": [
+    "wave",
+    "run",
+    "pat",
+    "jump",
+    "laugh",
+    "angry",
+    "surprised",
+    "cry",
+    "shy",
+    "sad",
+    "burst",
+    "bored",
+    "sleep",
+    "think"
+  ],
+  "demo": {
+    "text": "朵朵在这里，慢慢说，我陪你。",
+    "action": "wave"
+  },
+  "previousAuto": [
+    "wave",
+    "bored",
+    "laugh",
+    "think",
+    "shy"
+  ],
+  "autoWeights": {
+    "wave": 3,
+    "run": 2,
+    "pat": 2,
+    "jump": 2,
+    "laugh": 3,
+    "angry": 1,
+    "surprised": 2,
+    "cry": 1,
+    "shy": 2,
+    "sad": 1,
+    "burst": 1,
+    "bored": 1,
+    "sleep": 1,
+    "think": 2
+  },
+  "animationTiming": {
+    "wave": 2000,
+    "run": 3000,
+    "pat": 2000,
+    "jump": 2000,
+    "laugh": 4000,
+    "angry": 2000,
+    "surprised": 4000,
+    "cry": 4800,
+    "shy": 4800,
+    "sad": 4800,
+    "bored": 4800,
+    "sleep": 7000,
+    "think": 4800
+  }
 }

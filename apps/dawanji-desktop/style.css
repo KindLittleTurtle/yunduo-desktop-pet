@@ -81,17 +81,17 @@ svg {
 .avatar { display: grid; place-items: center; flex: none; height: 34px; width: 34px; border-radius: 8px; background: #313841; overflow: hidden; color: var(--accent); font-size: 12px; }
 .avatar img { width: 100%; height: 100%; object-fit: contain; }
 .role-select .avatar { width: 62px; height: 66px; background: transparent; font-size: 20px; }
-#roleDetails section { margin-top: 19px; }
+#roleDetails section { margin-top: 13px; }
 #roleDetails h2 { margin-bottom: 9px; }
-.role-switches { display: grid; grid-template-columns: repeat(3, 1fr); border-radius: 10px; background: var(--surface); padding: 14px 0; }
+.role-switches { display: grid; grid-template-columns: 1fr 1fr; border-radius: 10px; background: var(--surface); padding: 10px 0; row-gap: 12px; }
 .role-switches label { display: flex; align-items: center; justify-content: space-between; padding: 0 15px; gap: 6px; font-size: 13px; cursor: pointer; }
-.role-switches label + label { border-left: 1px solid #414650; }
+.role-switches label:nth-child(even) { border-left: 1px solid #414650; }
 .role-switches input { appearance: none; margin: 0; border-radius: 9px; background: #555c67; width: 30px; height: 17px; padding: 3px; cursor: pointer; }
 .role-switches input::before { content: ''; display: block; width: 11px; height: 11px; border-radius: 50%; background: white; }
 .role-switches input:checked { background: #a7cae8; }
 .role-switches input:checked::before { transform: translateX(13px); background: #223242; }
 .role-commands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; }
-.role-commands button { display: flex; align-items: center; gap: 10px; border-radius: 9px; padding: 0 14px; height: 48px; font-size: 13px; }
+.role-commands button { display: flex; align-items: center; gap: 10px; border-radius: 9px; padding: 0 14px; height: 44px; font-size: 13px; }
 .role-commands svg { color: #c0cbd6; width: 18px; height: 18px; }
 .role-commands button::after { content: ''; width: 6px; height: 6px; transform: rotate(-45deg); border: solid #919eab; border-width: 0 1.5px 1.5px 0; margin-left: auto; }
 .role-commands [data-tool="chat"] { grid-column: 1/-1; background: #2b3744; color: #e5f1ff; border-color: #394b5c; }
@@ -134,9 +134,9 @@ dialog::backdrop { background: #0b0d11aa; }
 .settings-tabs button { font-size: 12px; }
 .settings-tabs button[aria-pressed="true"] { background: var(--surface-active); border-color: #627080; }
 .settings-panel { padding: 14px 15px; }
-.settings-panel form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.settings-panel form label { display: grid; min-width: 0; gap: 4px; font-size: 12px; color: var(--muted); }
-.settings-panel form label.inline { display: flex; align-items: center; }
+.settings-panel form, .capabilities { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.settings-panel form label, .capabilities label { display: grid; min-width: 0; gap: 4px; font-size: 12px; color: var(--muted); }
+.settings-panel form label.inline, .capabilities label.inline { display: flex; align-items: center; }
 .settings-panel input, .settings-panel select { min-width: 0; width: 100%; }
 .settings-panel input[type="checkbox"] { width: auto; }
 .settings-panel form button { grid-column: 1/-1; justify-self: end; }
@@ -150,3 +150,17 @@ dialog::backdrop { background: #0b0d11aa; }
   .role-switches label { padding: 0 9px; }
   .role-select .avatar { width: 50px; height: 50px; }
 }
+
+.settings-tabs button { padding-inline: 9px; }
+.capabilities { align-items: center; }
+.capabilities p, .capabilities .effort { grid-column: 1 / -1; }
+.capabilities .effort { display: flex; align-items: center; justify-content: space-between; }
+.capabilities .effort select { width: calc(50% - 5px); }
+.capabilities .muted { margin: 0; }
+#modelActions { display: flex; justify-content: space-between; padding: 0 15px 14px; }
+#modelActions button, .capabilities button { font-size: 12px; }
+#settingsStatus { max-height: 55px; overflow: auto; }
+.dialog-header { padding-block: 7px; }
+
+#roleDetails .section-head h2 { margin-bottom: 0; }
+#walkOnce { color: #b5d1eb; }

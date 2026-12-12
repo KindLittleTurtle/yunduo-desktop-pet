@@ -60,6 +60,13 @@ async function main() {
   }, ['idle', 'pat', 'wave'], [{ role: 'user', text: '帮我写待办' }]);
   assert.match(chatPrompt.instructions, /create_note/);
   assert.match(chatPrompt.input, /帮我写待办/);
+  const small = modelSettings({ contextTokens: '4K', maxOutputTokens: 512 });
+  const ask = text => AI.buildChatPrompt(profile, {}, ['idle', 'wave', 'jump'], [{ role: 'user', text }], small);
+  assert.match(ask('你和好朋鸡跳过什么？夕阳红是谁？').instructions, /发财和燃仔搭档/);
+  assert.match(ask('朵朵，告别那天穿的什么？').instructions, /白纱裙/);
+  assert.match(ask('方总是谁？').instructions, /粉总：粉鸡/);
+  assert.match(ask('跳跳和大盘有什么关系？').instructions, /跳跳和大盘是特别亲近的好朋鸡/);
+  assert.doesNotMatch(ask('陪我歇一会儿').instructions, /资料来源|演员|\uFFFD/);
   const parsedChat = AI.parseChatResponse(JSON.stringify({
     text: '朵朵已经整理好啦。',
     action: 'wave',

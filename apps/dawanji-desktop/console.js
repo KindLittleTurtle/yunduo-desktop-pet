@@ -67,7 +67,13 @@ function showPage(page) {
 
 openConsole.addEventListener('click', () => showPage(consolePage));
 openGroup.addEventListener('click', () => showPage(chatPage));
-window.pets.onShowConsole(() => showPage(consolePage));
+window.pets.onShowConsole(id => {
+  if (cards.has(id)) {
+    selected = id;
+    paintSelection();
+  }
+  showPage(consolePage);
+});
 for (const button of roleCommands.querySelectorAll('[data-tool]')) {
   button.addEventListener('click', () => act(() => window.pets.openTool(selected, button.dataset.tool)));
 }
@@ -124,10 +130,12 @@ function paintSelection() {
   const pet = state.pets.find(({ id }) => id === selected);
   roleDetails.hidden = !pet;
   if (!pet) { detailsId = undefined; return; }
+  const canWalk = pet.actions.some(({ id }) => ['run', 'tiptoe', 'sidestep', 'walk'].includes(id));
+  document.getElementById('walkOnce').disabled = !pet.visible || !canWalk;
   if (detailsId !== pet.id) {
     detailsId = pet.id;
     roleSwitches.replaceChildren();
-    for (const [key, label] of [['visible', '桌面显示'], ['alwaysOnTop', '始终置顶'], ['autonomous', '自发动作']]) {
+    for (const [key, label] of [['visible', '桌面显示'], ['alwaysOnTop', '始终置顶'], ['autonomous', '自发动作'], ['randomWalk', '随机移动']]) {
       const field = element('input');
       field.type = 'checkbox';
       field.name = key;
@@ -137,8 +145,16 @@ function paintSelection() {
       roleSwitches.append(caption);
     }
   }
-  for (const field of roleSwitches.querySelectorAll('input')) field.checked = Boolean(pet[field.name]);
+  for (const field of roleSwitches.querySelectorAll('input')) {
+    field.checked = Boolean(pet[field.name]);
+    if (field.name === 'randomWalk') field.disabled = !canWalk;
+  }
 }
+
+document.getElementById('walkOnce').addEventListener('click', async () => {
+  const started = await act(() => window.pets.walk(selected));
+  if (started === false) status('角色正在忙或没有足够的移动空间。');
+});
 
 function paintMessages() {
   const signature = JSON.stringify(state.messages);
@@ -198,14 +214,57 @@ function paint(next) {
   errors.hidden = errors.childElementCount === 0;
 }
 
+function modelValues() {
+  return Object.fromEntries([...provider.elements].filter(field => field.name).map(field =>
+    [field.name, field.type === 'checkbox' ? field.checked : field.value.trim()]));
+}
+
+function refreshCapabilities() {
+  const fields = provider.elements;
+  const chat = fields.apiStyle.value === 'chat' || (fields.apiStyle.value === 'auto' && /\/chat\/completions\/?$/i.test(fields.baseUrl.value));
+  fields.reasoningEffort.disabled = chat || !fields.supportsReasoning.checked;
+  fields.supportsReasoning.disabled = fields.webSearch.disabled = document.getElementById('probeSearch').disabled = chat;
+  document.getElementById('protocolNote').textContent = chat
+    ? 'Chat Completions 的推理与搜索能力由服务商提供。切换到 Responses 可使用这些选项。'
+    : '推理和联网搜索用于 Responses 单聊与群聊。';
+  const count = input => {
+    const match = input.value.trim().replace(/[,\s]/g, '').match(/^(\d+(?:\.\d+)?)([km])?$/i);
+    if (!match) return 0;
+    return Math.round(Number(match[1]) * ({ k: 1024, m: 1048576 }[match[2]?.toLowerCase()] || 1));
+  };
+  const inputBudget = count(fields.contextTokens) - count(fields.maxOutputTokens);
+  document.getElementById('budget').textContent = inputBudget >= 2048
+    ? `角色、历史与附件可用约 ${inputBudget.toLocaleString()} tokens。` : '请为输入预留至少 2048 tokens。';
+}
+
+provider.addEventListener('input', refreshCapabilities);
+document.getElementById('capabilitiesPanel').addEventListener('input', refreshCapabilities);
+for (const id of ['probeConnection', 'probeSearch']) {
+  const button = document.getElementById(id);
+  button.addEventListener('click', async () => {
+    const search = id === 'probeSearch';
+    button.disabled = true;
+    status(search ? '正在检测联网搜索…' : '正在测试连接…');
+    try {
+      const result = await window.pets.probe(modelValues(), search);
+      status(search ? (result.searched ? '已调用搜索工具。' : '接口已接受搜索工具，本次未触发检索。')
+        : `连接成功 · ${result.style === 'chat' ? 'Chat Completions' : 'Responses'}`);
+    } catch (error) { status(error.message); }
+    finally { button.disabled = false; refreshCapabilities(); }
+  });
+}
+
 function fillSettings(config) {
   const fields = provider.elements;
   fields.baseUrl.value = config.baseUrl || '';
   fields.model.value = config.model || '';
   fields.apiStyle.value = config.apiStyle || 'auto';
-  fields.proactive.checked = config.proactive;
+  for (const key of ['enabled', 'proactive', 'webSearch', 'supportsImages', 'supportsReasoning']) fields[key].checked = config[key];
+  for (const key of ['contextTokens', 'maxOutputTokens', 'reasoningEffort']) fields[key].value = config[key];
+  refreshCapabilities();
+  document.getElementById('version').textContent = `v${state.version}`;
   fields.apiKey.placeholder = config.hasKey ? '已保存，留空保留' : '留空时使用离线演示';
-  document.getElementById('mode').textContent = config.hasKey ? '使用所配置的模型' : '离线演示';
+  document.getElementById('mode').textContent = config.hasKey && config.enabled ? '默认模型 · 供跟随程序设置的角色使用' : '离线演示 · 配置后可供多个角色共用';
   system.elements.updateRepo.value = config.updateRepo || '';
   system.elements.mirror.value = config.mirror || 'auto';
   system.elements.login.checked = config.login === true;
@@ -218,9 +277,11 @@ document.getElementById('openSettings').addEventListener('click', () => {
   dialog.showModal();
   status('');
 });
+dialog.addEventListener('close', () => { provider.elements.apiKey.value = ''; provider.elements.clearKey.checked = false; });
 document.getElementById('closeSettings').addEventListener('click', () => dialog.close());
 const tabs = [...dialog.querySelectorAll('[data-panel]')];
 for (const tab of tabs) tab.addEventListener('click', () => {
+  document.getElementById('modelActions').hidden = !['modelPanel', 'capabilitiesPanel'].includes(tab.dataset.panel);
   for (const item of tabs) {
     const active = tab === item;
     item.setAttribute('aria-pressed', String(active));
@@ -232,10 +293,7 @@ for (const tab of tabs) tab.addEventListener('click', () => {
 provider.addEventListener('submit', async (event) => {
   event.preventDefault();
   const fields = provider.elements;
-  const result = await act(() => window.pets.provider({
-    baseUrl: fields.baseUrl.value, model: fields.model.value, apiStyle: fields.apiStyle.value,
-    apiKey: fields.apiKey.value, clearKey: fields.clearKey.checked, proactive: fields.proactive.checked,
-  }));
+  const result = await act(() => window.pets.provider(modelValues()));
   if (!result) return;
   fields.apiKey.value = '';
   fields.clearKey.checked = false;
