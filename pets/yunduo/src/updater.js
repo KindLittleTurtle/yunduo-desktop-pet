@@ -155,10 +155,14 @@ async function fetchJson(url, { fetchImpl = fetch, timeoutMs = 20000 } = {}) {
   }
 }
 
-async function fetchLatestRelease({ repo = DEFAULT_REPO, fetchImpl = fetch } = {}) {
+async function fetchLatestRelease({ repo = DEFAULT_REPO, fetchImpl = fetch, tagPrefix = '' } = {}) {
   const url = `https://api.github.com/repos/${repo}/releases?per_page=20`;
   const releases = await fetchJson(url, { fetchImpl });
-  return pickLatestRelease(releases);
+  if (!tagPrefix) return pickLatestRelease(releases);
+  const matching = releases.filter(item => item.tag_name?.startsWith(tagPrefix))
+    .map(item => ({ ...item, tag_name: item.tag_name.slice(tagPrefix.length) }));
+  const latest = pickLatestRelease(matching);
+  return latest && { ...latest, tag_name: tagPrefix + latest.tag_name };
 }
 
 async function checkForUpdates({
@@ -168,11 +172,12 @@ async function checkForUpdates({
   platform = process.platform,
   arch = process.arch,
   installer = false,
+  tagPrefix = '',
 } = {}) {
   if (!parseVersion(currentVersion)) throw new Error(`当前版本号格式不正确：${currentVersion}`);
-  const release = await fetchLatestRelease({ repo, fetchImpl });
+  const release = await fetchLatestRelease({ repo, fetchImpl, tagPrefix });
   if (!release) throw new Error('GitHub 仓库中没有可用 Release');
-  const latestVersion = release.tag_name.replace(/^v/i, '');
+  const latestVersion = release.tag_name.slice(tagPrefix.length).replace(/^v/i, '');
   const asset = selectPlatformAsset(release, { platform, arch, installer });
   return {
     currentVersion,

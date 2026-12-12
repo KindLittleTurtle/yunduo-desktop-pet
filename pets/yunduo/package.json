@@ -75,7 +75,7 @@
       ]
     },
     "linux": {
-      "artifactName": "yunduo-desktop-pet-${version}-linux-x64.${ext}",
+      "artifactName": "yunduo-desktop-pet-${version}-linux-${arch}.${ext}",
       "icon": "build/icon.png",
       "category": "Utility",
       "syncDesktopName": true,
