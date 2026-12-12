@@ -1,6 +1,6 @@
 {
   "name": "yunduo-desktop-pet",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "云朵 —— 由实拍照片经 AI 重绘并生成动作的桌面宠物（16 动作 / 24 帧）。",
   "desktopName": "yunduo-desktop-pet",
   "main": "src/main.js",

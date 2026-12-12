@@ -1613,7 +1613,7 @@ async function handleChatMessage(input) {
     chatMemory.push(assistant);
     chatMemory = chatMemory.slice(-40);
     const row = pet.rows.find((item) => item.id === result.action);
-    playState(result.action, row?.transientMs || 2500);
+    if (row) playState(result.action, row.transientMs || 2500);
     showSpeech(result.text.slice(0, 90));
     lastAiInteractionAt = Date.now();
     emitChatHistory();

@@ -9,31 +9,13 @@
 
 > **角色来源**：云朵的原型是第十五届全运会吉祥物（中华白海豚），舞台形象由广州歌舞剧院创作，当前的运营与演出由广州文化策划传播有限公司负责。本项目为个人爱好作品，与全运会组委会、广州歌舞剧院、广州文化策划传播有限公司均无隶属或合作关系；角色形象本身的相关权利归原权利方，本仓库只授权作者自行拍摄的照片与制作的图像素材，详见 [NOTICE](NOTICE) 与 [LICENSE-ASSETS.md](LICENSE-ASSETS.md)。
 
-当前源码版本为 **2.1.0**，新增控制台与动作画廊、聊天附件、长期偏好和模型设置。详见 [更新日志](CHANGELOG.md)。
+当前源码版本为 **2.1.1**，新增控制台与动作画廊、聊天附件、长期偏好和模型设置。详见 [更新日志](CHANGELOG.md)。
 
 ## 下载
 
-前往 [Releases](https://github.com/KindLittleTurtle/yunduo-desktop-pet/releases/tag/v2.0.0)（prerelease）：
+[云朵桌宠正式版](https://github.com/KindLittleTurtle/yunduo-desktop-pet/releases/latest) 提供 Windows 安装程序及 ZIP、macOS DMG 及 ZIP、Linux AppImage 及 DEB。Intel 和 AMD 选择 x64，Apple 芯片和 Windows on Arm 选择 arm64。Linux 上的 amd64 与 x86_64 对应 x64。
 
-| 文件 | 说明 |
-|---|---|
-| `yunduo-desktop-pet-v2.0.0-win-x64-Setup.exe` | Windows 安装版，推荐普通用户使用 |
-| `yunduo-desktop-pet-2.0.0-win-x64.zip` | Windows 便携版，解压后双击 `云朵桌宠.exe` |
-| `yunduo-desktop-pet-2.0.0-linux-x64.AppImage` | Linux 便携包 |
-| `yunduo-desktop-pet-2.0.0-linux-x64.deb` | Debian/Ubuntu 安装包 |
-| `yunduo-desktop-pet-2.0.0-mac-x64.zip` | Intel Mac 未签名应用包 |
-| `yunduo-desktop-pet-2.0.0-mac-arm64.zip` | Apple Silicon Mac 未签名应用包 |
-
-所有平台都不需要安装 Node.js。桌宠本身可离线运行；启用 GitHub 更新或 AI 互动时才访问网络。macOS 包未签名、未公证，首次打开可能需要右键选择“打开”。
-
-## 非开发者：只看这一段
-
-1. 下载 `yunduo-desktop-pet-v2.0.0-win-x64-Setup.exe`。安装时会出现一次 UAC 提示。
-2. 按安装向导选择目录。AI Key、日程与设置会保存在 `%LOCALAPPDATA%\YunduoPet\userdata`，覆盖升级不会丢失。
-3. 如果 Windows 弹出 SmartScreen 提示，点「更多信息」→「仍要运行」（exe 未做代码签名）。
-4. 退出：右键任务栏托盘里的云朵图标 →「退出 云朵」；右键宠物本体 →「退出」也可以。
-5. 移动：按住左键拖动。调大小、置顶、换动作：右键宠物或托盘图标。
-6. 不想安装：下载 Windows 便携版 ZIP，解压后双击 `云朵桌宠.exe`。
+Windows 安装时可选择仅为当前用户安装或为所有用户安装。启动后右击云朵打开控制台。通过「AI 互动设置」可设置模型接口、推理等级、联网搜索和本地偏好。隐藏后按 Ctrl+Alt+Y 唤回云朵。
 
 ## 演示
 
