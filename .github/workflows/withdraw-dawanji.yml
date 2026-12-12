@@ -1,0 +1,19 @@
+name: Withdraw incomplete Dawanji 1.0.0
+on:
+  push:
+    branches: [dawanji-desktop]
+    paths: [.github/workflows/withdraw-dawanji.yml]
+permissions:
+  contents: write
+jobs:
+  withdraw:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove only the incomplete multi-character build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh release view dawanji-v1.0.0 --json databaseId --jq .databaseId)" = 479414374
+          gh release delete dawanji-v1.0.0 --yes
