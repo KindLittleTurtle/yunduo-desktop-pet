@@ -43,10 +43,14 @@ contextBridge.exposeInMainWorld('petApp', {
   getAiSettings: () => ipcRenderer.invoke('ai:get-settings'),
   saveAiSettings: (payload) => ipcRenderer.invoke('ai:save-settings', payload),
   testAiConnection: (payload) => ipcRenderer.invoke('ai:test', payload),
+  testWebSearch: (payload) => ipcRenderer.invoke('ai:test-search', payload),
+  onAiSettingsUpdated: (callback) => ipcRenderer.on('ai-settings-updated', (_event, payload) => callback(payload)),
   getChatHistory: () => ipcRenderer.invoke('chat:get-history'),
-  sendChatMessage: (text) => ipcRenderer.invoke('chat:send', text),
+  sendChatMessage: (message) => ipcRenderer.invoke('chat:send', message),
+  readChatFile: (filename) => ipcRenderer.invoke('chat:read-file', filename),
   clearChatHistory: () => ipcRenderer.invoke('chat:clear'),
   openChatOutput: (filePath) => ipcRenderer.invoke('chat:open-output', filePath),
+  openChatLink: (url) => ipcRenderer.invoke('chat:open-link', url),
   onChatHistoryUpdated: (callback) => {
     const listener = (_event, history) => callback(history);
     ipcRenderer.on('chat-history-updated', listener);
@@ -54,5 +58,12 @@ contextBridge.exposeInMainWorld('petApp', {
   },
   listSchedules: () => ipcRenderer.invoke('schedule:list'),
   createSchedule: (payload) => ipcRenderer.invoke('schedule:create', payload),
-  cancelSchedule: (id) => ipcRenderer.invoke('schedule:cancel', id)
+  cancelSchedule: (id) => ipcRenderer.invoke('schedule:cancel', id),
+  getPreferences: () => ipcRenderer.invoke('preferences:list'),
+  organizePreferences: () => ipcRenderer.invoke('preferences:organize'),
+  removePreference: (id) => ipcRenderer.invoke('preferences:remove', id),
+  clearPreferences: () => ipcRenderer.invoke('preferences:clear'),
+  openPanelTool: (tool) => ipcRenderer.invoke('panel:tool', tool),
+  playAction: (action) => ipcRenderer.invoke('panel:play', action),
+  restore: () => ipcRenderer.invoke('pet:restore'),
 });

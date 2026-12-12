@@ -77,3 +77,9 @@ const initial = new Date(Date.now() + 60 * 60 * 1000);
 initial.setMinutes(0, 0, 0);
 scheduledAtEl.value = toLocalInput(initial);
 refresh();
+window.petApp.onScheduleUpdated?.(refresh);
+window.petApp.getCharacterName?.().then((name) => { document.querySelector('h1').textContent = `${name}日程`; });
+window.petApp.listActionChoices?.().then((actions) => {
+  actionEl.replaceChildren(...actions.map(({ id, label }) => new Option(label, id)));
+  if (actions.some((action) => action.id === 'wave')) actionEl.value = 'wave';
+});

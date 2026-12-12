@@ -66,6 +66,8 @@
       cursor: pointer;
     }
     .close:hover { background: rgba(255,90,120,.55); }
+    .presets { display: flex; justify-content: center; gap: 5px; margin-top: 8px; }
+    .presets button { color: inherit; background: #3f2d39; border: 1px solid #786075; border-radius: 6px; padding: 4px 7px; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -75,8 +77,8 @@
       <span class="title">显示大小</span>
       <span class="value" id="value">100%</span>
     </div>
-    <input id="slider" type="range" min="50" max="250" step="10" value="100">
-    <div class="hint">50% – 250%，步长 10%</div>
+    <input id="slider" type="range" min="50" max="250" step="5" value="100">
+    <div class="presets" aria-label="一键缩放"><button type="button" data-scale="75">75%</button><button type="button" data-scale="100">100%</button><button type="button" data-scale="125">125%</button><button type="button" data-scale="150">150%</button><button type="button" data-scale="200">200%</button></div>
   </div>
   <script src="scale.js"></script>
 </body>

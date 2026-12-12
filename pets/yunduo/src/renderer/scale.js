@@ -15,10 +15,14 @@ function paint(pct) {
 
 paint(100);
 
-slider.addEventListener('input', () => {
-  const pct = Number(slider.value);
+function chooseScale(pct) {
   paint(pct);
   if (window.petApp && window.petApp.setScale) window.petApp.setScale(pct / 100);
+}
+
+slider.addEventListener('input', () => chooseScale(Number(slider.value)));
+document.querySelectorAll('[data-scale]').forEach((button) => {
+  button.addEventListener('click', () => chooseScale(Number(button.dataset.scale)));
 });
 
 closeBtn.addEventListener('click', () => {

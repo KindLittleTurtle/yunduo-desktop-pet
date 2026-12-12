@@ -73,15 +73,16 @@ function selectWindowsZipAsset(release) {
   return assets[0] || null;
 }
 
-function selectPlatformAsset(release, { platform = process.platform, arch = process.arch } = {}) {
+function selectPlatformAsset(release, { platform = process.platform, arch = process.arch, installer = false } = {}) {
   const assets = (release && Array.isArray(release.assets) ? release.assets : [])
     .filter((asset) => asset && asset.state !== 'starter')
     .filter((asset) => Number(asset.size) > 0 && Number(asset.size) <= MAX_ASSET_BYTES);
   const normalizedArch = /arm64|aarch64/i.test(arch) ? 'arm64' : 'x64';
   let matcher;
-  if (platform === 'win32') matcher = new RegExp(`win-${normalizedArch}.*\\.zip$`, 'i');
-  else if (platform === 'darwin') matcher = new RegExp(`mac-${normalizedArch}.*\\.(zip|dmg)$`, 'i');
-  else if (platform === 'linux') matcher = new RegExp(`linux-${normalizedArch}.*\\.(AppImage|deb|tar\\.gz)$`, 'i');
+  const linuxArch = normalizedArch === 'arm64' ? '(?:arm64|aarch64)' : '(?:x64|x86_64|amd64)';
+  if (platform === 'win32') matcher = new RegExp(`win-${normalizedArch}.*\\.${installer ? 'exe' : 'zip'}$`, 'i');
+  else if (platform === 'darwin') matcher = new RegExp(`mac-${normalizedArch}.*\\.(${installer ? 'dmg' : 'zip|dmg'})$`, 'i');
+  else if (platform === 'linux') matcher = new RegExp(`linux-${linuxArch}.*\\.(${installer ? 'AppImage|deb' : 'AppImage|deb|tar\\.gz'})$`, 'i');
   else return null;
   const matching = assets.filter((asset) => matcher.test(asset.name || ''));
   const preferred = matching.find((asset) => /\.(zip|AppImage)$/i.test(asset.name || '')) || matching[0];
@@ -165,13 +166,14 @@ async function checkForUpdates({
   repo = DEFAULT_REPO,
   fetchImpl = fetch,
   platform = process.platform,
-  arch = process.arch
+  arch = process.arch,
+  installer = false,
 } = {}) {
   if (!parseVersion(currentVersion)) throw new Error(`当前版本号格式不正确：${currentVersion}`);
   const release = await fetchLatestRelease({ repo, fetchImpl });
   if (!release) throw new Error('GitHub 仓库中没有可用 Release');
   const latestVersion = release.tag_name.replace(/^v/i, '');
-  const asset = selectPlatformAsset(release, { platform, arch });
+  const asset = selectPlatformAsset(release, { platform, arch, installer });
   return {
     currentVersion,
     latestVersion,

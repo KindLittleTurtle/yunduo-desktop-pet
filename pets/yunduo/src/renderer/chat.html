@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self';">
   <title>和云朵聊天</title>
   <style>
     * { box-sizing: border-box; }
@@ -25,16 +25,14 @@
     .title { font-size: 16px; font-weight: 700; }
     .sub { margin-top: 3px; color: #929cb0; font-size: 11px; }
     .notice {
-      margin: 10px 18px 0;
-      padding: 9px 11px;
-      border: 1px solid rgba(255,196,123,.16);
-      border-radius: 10px;
-      background: rgba(255,181,86,.07);
+      margin: 8px 18px 0;
       color: #b8c0cf;
-      font-size: 10px;
+      font-size: 11px;
       line-height: 1.55;
     }
-    .notice strong { color: #ffd19a; font-weight: 700; }
+    .notice summary { color: #aeb9c8; cursor: pointer; width: fit-content; padding: 2px 0; }
+    .notice[open] { padding: 6px 9px; border: 1px solid #424a56; border-radius: 7px; background: #242a32; }
+    .notice strong { color: #d6e0ea; font-weight: 650; }
     .notice .privacy-line { margin-top: 3px; }
     .clear {
       border: 1px solid rgba(255,255,255,.12);
@@ -111,31 +109,53 @@
       cursor: pointer;
     }
     .composer {
-      display: grid;
-      grid-template-columns: 1fr auto;
-      gap: 9px;
-      padding: 12px 16px 16px;
-      border-top: 1px solid rgba(255,255,255,.08);
-    }
-    textarea {
-      width: 100%;
-      height: 74px;
-      resize: none;
-      border: 1px solid rgba(255,255,255,.13);
+      margin: 0 17px 15px;
+      border: 1px solid #3b414b;
       border-radius: 12px;
+      background: #1e222a;
+    }
+    .composer:focus-within { border-color: #566f84; }
+    textarea {
+      display: block;
+      width: 100%;
+      height: 70px;
+      resize: none;
+      border: 0;
+      border-radius: 12px 12px 0 0;
       outline: none;
       padding: 10px 12px;
-      background: rgba(255,255,255,.07);
+      background: transparent;
       color: #f7f8fb;
       font: inherit;
       font-size: 13px;
       line-height: 1.45;
     }
-    textarea:focus { border-color: rgba(255,137,181,.7); }
+    .compose-tools { display: flex; align-items: center; gap: 7px; padding: 7px 9px; }
+    .compose-tools button:not(.send), .path-entry button {
+      border: 1px solid #3b434f; border-radius: 7px; background: #262c35;
+      color: #d7dfe7; padding: 5px 9px; font: 12px system-ui, sans-serif; cursor: pointer;
+    }
+    .compose-tools button:hover:not(:disabled), .path-entry button:hover:not(:disabled) { border-color: #7190a9; }
+    .compose-tools button[aria-expanded="true"] { background: #34404d; }
+    .path-entry { display: flex; gap: 6px; padding: 6px 9px 1px; }
+    .path-entry input { flex: 1; min-width: 0; border: 1px solid #465260; border-radius: 7px;
+      background: #171b22; color: #edf0f5; padding: 6px 9px; font: 12px system-ui, sans-serif;
+    }
+    .path-entry input::placeholder, textarea::placeholder { color: #a1abb9; }
+    .path-entry input:focus-visible, button:focus-visible { outline: 2px solid #9ab9d1; outline-offset: 2px; }
+    .path-entry[hidden], .composer [hidden] { display: none !important; }
+    .attachment-pills { display: flex; flex-wrap: wrap; gap: 6px; padding: 7px 9px 0; }
+    .attachment-pills button { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-width: 0;
+      background: #2b3541; color: #d9e6f0; border: 1px solid #495968; border-radius: 7px; padding: 3px 7px;
+      font: 11px system-ui, sans-serif; cursor: pointer; overflow-wrap: anywhere;
+    }
+    .attachment-pills img { flex: none; border-radius: 3px; object-fit: cover; }
+    #attachStatus { display: block; padding: 4px 10px 0; color: #f2c899; font-size: 11px; }
+    #attachStatus:empty { display: none; }
     .send {
-      align-self: end;
-      width: 62px;
-      height: 40px;
+      margin-left: auto;
+      min-width: 60px;
+      height: 33px;
       border: 0;
       border-radius: 11px;
       background: linear-gradient(135deg,#ff7db1,#ffb0ce);
@@ -156,11 +176,12 @@
     </div>
     <button class="clear" id="clear" type="button">清空</button>
   </header>
-  <div class="notice">
-    <div><strong>AI 生成说明：</strong>云朵的聊天、总结和办公内容由模型生成，可能存在错误或遗漏。</div>
+  <details class="notice">
+    <summary>AI 与隐私说明</summary>
+    <div><strong>AI 生成说明：</strong>回复和办公内容可能有误或有遗漏。</div>
     <div class="privacy-line"><strong>隐私说明：</strong>对话仅保存在本次运行中。默认不上传截图、窗口标题、文件内容或键盘输入；开启软件类别后只发送“写代码、看网页”等简单分类。</div>
-  </div>
-  <main id="messages"></main>
+  </details>
+  <main id="messages" role="log" aria-label="对话记录"></main>
   <div class="quick">
     <button type="button" data-prompt="帮我整理今天的待办事项，并保存成 Markdown 文档。">今日待办</button>
     <button type="button" data-prompt="帮我整理一份会议纪要模板，保存成 Markdown。">会议纪要</button>
@@ -168,9 +189,21 @@
     <button type="button" data-prompt="十分钟后提醒我起来喝水。">十分钟提醒</button>
   </div>
   <div class="composer">
-    <textarea id="input" maxlength="2000" placeholder="和朵朵说点什么，或让它帮你整理办公内容…"></textarea>
-    <button class="send" id="send" type="button">发送</button>
+    <div id="attachments" class="attachment-pills" aria-label="待发送附件" hidden></div>
+    <textarea id="input" maxlength="2000" placeholder="输入消息…"></textarea>
+    <div id="pathEntry" class="path-entry" hidden>
+      <input id="filePath" type="text" placeholder="粘贴文件的完整路径" aria-label="本地文件完整路径" spellcheck="false" autocomplete="off">
+      <button id="readFile" type="button">添加</button>
+    </div>
+    <span id="attachStatus" role="status"></span>
+    <div class="compose-tools" aria-label="附件与发送">
+      <button id="pickImages" type="button">图片</button>
+      <input id="images" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
+      <button id="togglePath" type="button" aria-expanded="false" aria-controls="pathEntry">读取路径</button>
+      <button class="send" id="send" type="button">发送</button>
+    </div>
   </div>
+  <script src="./markdown.js"></script>
   <script src="./chat.js"></script>
 </body>
 </html>

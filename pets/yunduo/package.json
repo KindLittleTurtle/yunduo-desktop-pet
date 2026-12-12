@@ -1,6 +1,6 @@
 {
   "name": "yunduo-desktop-pet",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "云朵 —— 由实拍照片经 AI 重绘并生成动作的桌面宠物（16 动作 / 24 帧）。",
   "desktopName": "yunduo-desktop-pet",
   "main": "src/main.js",
@@ -60,6 +60,8 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
+      "license": "build/install-notice.html",
+      "include": "build/installer.nsh",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
     },

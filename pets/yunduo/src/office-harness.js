@@ -29,8 +29,8 @@ function dateStamp(now = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
-function officeOutputDir(desktopRoot, now = new Date()) {
-  return path.join(desktopRoot, '云朵办公', dateStamp(now));
+function officeOutputDir(desktopRoot, now = new Date(), folder = '云朵办公') {
+  return path.join(desktopRoot, folder, dateStamp(now));
 }
 
 function safeBaseName(value, fallback = '云朵草稿') {
@@ -91,14 +91,14 @@ function validateContent(args) {
 async function executeOfficeTool(tool, options = {}) {
   const args = tool && typeof tool.arguments === 'object' && tool.arguments ? tool.arguments : {};
   const desktopRoot = path.resolve(options.desktopRoot || process.env.USERPROFILE || '.');
-  const outputDir = officeOutputDir(desktopRoot, options.now || new Date());
+  const outputDir = officeOutputDir(desktopRoot, options.now || new Date(), options.outputFolder);
   const name = tool && tool.name;
 
   if (name === 'create_note') {
     const format = String(args.format || 'md').toLowerCase();
     if (!ALLOWED_FORMATS.has(format)) throw new Error('只支持 md、txt、html 文档');
     const content = validateContent(args);
-    const file = uniqueFilePath(outputDir, safeBaseName(args.filename), format);
+    const file = uniqueFilePath(outputDir, safeBaseName(args.filename, options.draftName), format);
     let body = content;
     let title = safeBaseName(args.filename);
     if (format === 'html') {
@@ -110,7 +110,7 @@ async function executeOfficeTool(tool, options = {}) {
 
   if (name === 'create_csv') {
     const content = sanitizeCsv(validateContent(args));
-    const file = uniqueFilePath(outputDir, safeBaseName(args.filename, '云朵表格'), 'csv');
+    const file = uniqueFilePath(outputDir, safeBaseName(args.filename, options.draftName || '云朵表格'), 'csv');
     writeFileAtomic(file, content, true);
     return { ok: true, action: name, path: file, message: `已创建 ${path.basename(file)}` };
   }
@@ -119,13 +119,13 @@ async function executeOfficeTool(tool, options = {}) {
     fs.mkdirSync(outputDir, { recursive: true });
     if (args.file) {
       const file = path.resolve(outputDir, String(args.file));
-      if (!file.startsWith(outputDir + path.sep) || !fs.existsSync(file)) throw new Error('文件不在云朵办公目录中');
+      if (!file.startsWith(outputDir + path.sep) || !fs.existsSync(file)) throw new Error('文件不在办公目录中');
       if (options.showItemInFolder) await options.showItemInFolder(file);
       else if (options.openPath) await options.openPath(outputDir);
     } else if (options.openPath) {
       await options.openPath(outputDir);
     }
-    return { ok: true, action: name, path: outputDir, message: '已打开云朵办公目录' };
+    return { ok: true, action: name, path: outputDir, message: '已打开办公目录' };
   }
 
   if (name === 'open_url') {

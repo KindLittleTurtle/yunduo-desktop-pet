@@ -20,7 +20,7 @@
     .field-hint.empty { color: #ffb07e; }
     .grid { display: grid; gap: 13px; }
     label { display: grid; gap: 6px; color: #c8cedd; font-size: 12px; }
-    input[type="url"], input[type="text"], input[type="password"] {
+    input:not([type]), input[type="url"], input[type="text"], input[type="password"], select {
       width: 100%;
       height: 36px;
       border: 1px solid rgba(255,255,255,.14);
@@ -71,7 +71,7 @@
 </head>
 <body>
   <h1>云朵 · AI 互动</h1>
-  <div class="sub">接入 OpenAI Responses 兼容 API。密钥使用 Windows DPAPI 加密保存，不写入角色资料。</div>
+  <div class="sub">支持 Responses 与 Chat Completions。密钥由系统安全存储加密保存。</div>
   <div class="grid">
     <label>
       API 地址
@@ -86,10 +86,23 @@
       用户昵称（可选）
       <input id="userName" type="text" maxlength="24" placeholder="留空时称呼“你”">
     </label>
+      <label>性别称呼 <select id="userGender"><option value="">未指定</option><option value="female">ee</option><option value="male">99</option></select></label>
+      <label>桌宠昵称 <input id="petNickname" maxlength="24" placeholder="云朵"></label>
     <label>
       API Key
       <input id="apiKey" type="password" autocomplete="off" placeholder="留空表示保留已保存密钥">
     </label>
+      <label>API 协议 <select id="apiStyle"><option value="auto">自动</option><option value="responses">Responses</option><option value="chat">Chat Completions</option></select></label>
+      <label>更新仓库 <input id="updateRepo" placeholder="owner/repo"></label>
+      <label>上下文 tokens <input id="contextTokens" placeholder="32K"></label>
+      <label>最大输出 tokens <input id="maxOutputTokens" placeholder="1000"></label>
+      <label class="check"><input type="checkbox" id="supportsImages">模型支持图像</label>
+      <label class="check"><input type="checkbox" id="supportsReasoning">模型支持推理档位</label>
+      <label>Responses 推理档位 <select id="reasoningEffort"><option>none</option><option>minimal</option><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select></label>
+      <label class="check"><input type="checkbox" id="webSearch">允许 Responses 聊天联网搜索</label>
+      <button type="button" id="testSearch">检测搜索支持</button>
+      <label class="check"><input type="checkbox" id="autoInteract">允许云朵自发做动作</label>
+      <label class="check"><input type="checkbox" id="roam">允许 AI 自主漫游</label>
     <div class="checks">
       <label class="check"><input id="enabled" type="checkbox">启用 AI 个性化互动</label>
       <label class="check"><input id="shareContext" type="checkbox">让云朵知道你正在用哪类软件（例如：写代码、看网页、聊天）</label>
@@ -100,13 +113,19 @@
       </label>
       <label class="check"><input id="clearKey" type="checkbox">清除已保存的 API Key</label>
     </div>
-    <div class="privacy">开启后，云朵不会看到窗口标题、文件内容、截图或键盘输入。每次 AI 请求最多会带上：你刚才做了什么、当前时间、离开电脑多久、正在用哪类软件。</div>
+    <div class="privacy">模型服务接收聊天消息和你主动发送的附件。允许共享时还会接收粗粒度软件类别。</div>
     <div class="status" id="status"></div>
     <div class="buttons">
       <button id="test" type="button">测试连接</button>
       <button id="save" class="primary" type="button">保存</button>
     </div>
   </div>
+  <section aria-label="本地偏好">
+    <h2>本地偏好</h2>
+    <ul id="preferences"></ul>
+    <button type="button" id="sortPreferences">整理</button>
+    <button type="button" id="clearPreferences">清空偏好</button>
+  </section>
   <script src="./ai-settings.js"></script>
 </body>
 </html>

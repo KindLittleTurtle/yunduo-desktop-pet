@@ -2,13 +2,30 @@ const messagesEl = document.getElementById('messages');
 const inputEl = document.getElementById('input');
 const sendBtn = document.getElementById('send');
 const clearBtn = document.getElementById('clear');
+const filePath = document.getElementById('filePath');
+const pathEntry = document.getElementById('pathEntry');
+const togglePath = document.getElementById('togglePath');
+const readButton = document.getElementById('readFile');
+const filePicker = document.getElementById('images');
+const attachStatus = document.getElementById('attachStatus');
+const attachmentList = document.getElementById('attachments');
+const imageButton = document.getElementById('pickImages');
+let pendingAttachments = [];
+let sending = false;
+let characterName = '云朵';
 
-function addMessage(role, text) {
+function addMessage(role, text, attachments = []) {
   const row = document.createElement('div');
   row.className = `msg ${role}`;
   const bubble = document.createElement('div');
   bubble.className = 'bubble';
-  bubble.textContent = text;
+  if (role === 'assistant') window.renderMarkdown(bubble, text);
+  else bubble.textContent = text;
+  for (const item of attachments) {
+    const label = document.createElement('div');
+    label.textContent = `${item.kind === 'image' ? '图片' : '文件'} · ${item.name}`;
+    bubble.append(label);
+  }
   row.appendChild(bubble);
   messagesEl.appendChild(row);
   messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -35,53 +52,162 @@ function addToolResult(result) {
 
 function paintHistory(history) {
   messagesEl.innerHTML = '';
-  for (const item of history || []) addMessage(item.role, item.text);
+  for (const item of history || []) {
+    addMessage(item.role, item.text, item.attachments);
+    for (const result of item.toolResults || []) addToolResult(result);
+    if (item.remembered?.length) {
+      const note = document.createElement('div');
+      note.className = 'typing';
+      note.textContent = `已记住：${item.remembered.join('、')}`;
+      messagesEl.append(note);
+    }
+  }
   if (!(history || []).length) {
-    addMessage('assistant', '朵朵在这里呀。想聊天、整理想法，或者让我帮你做一份简单办公文档，都可以。');
+    addMessage('assistant', `${characterName}在这里。想聊天、整理想法，或者让我帮你做一份简单办公文档，都可以。`);
   }
 }
 
 async function sendMessage() {
   const text = inputEl.value.trim();
-  if (!text) return;
+  if (sending || (!text && !pendingAttachments.length)) return;
+  sending = true;
+  const attachments = pendingAttachments;
+  pendingAttachments = [];
+  renderAttachments();
   inputEl.value = '';
   sendBtn.disabled = true;
-  addMessage('user', text);
+  addMessage('user', text, attachments);
   const typing = document.createElement('div');
   typing.className = 'typing';
-  typing.textContent = '朵朵正在想…';
+  typing.textContent = `${characterName}正在想…`;
   messagesEl.appendChild(typing);
   messagesEl.scrollTop = messagesEl.scrollHeight;
   try {
-    const result = await window.petApp.sendChatMessage(text);
-    typing.remove();
-    addMessage('assistant', result.message.text);
-    const toolResults = Array.isArray(result.toolResults) && result.toolResults.length
-      ? result.toolResults
-      : [result.toolResult].filter(Boolean);
-    for (const toolResult of toolResults) addToolResult(toolResult);
+    const result = await window.petApp.sendChatMessage({ text, attachments });
+    paintHistory(result.history);
   } catch (error) {
     typing.remove();
+    if (!inputEl.value) inputEl.value = text;
+    pendingAttachments = [...attachments, ...pendingAttachments].slice(0, 3);
+    renderAttachments();
     addMessage('assistant', `这次没有接上：${error.message}`);
   } finally {
     sendBtn.disabled = false;
+    sending = false;
     inputEl.focus();
   }
 }
+
+function renderAttachments() {
+  attachmentList.replaceChildren();
+  attachmentList.hidden = pendingAttachments.length === 0;
+  for (const item of pendingAttachments) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.textContent = `${item.name} ×`;
+    chip.setAttribute('aria-label', `移除 ${item.name}`);
+    if (item.kind === 'image') {
+      const preview = document.createElement('img');
+      preview.src = item.dataUrl;
+      preview.width = 28;
+      preview.height = 28;
+      preview.alt = '';
+      chip.prepend(preview, ' ');
+    }
+    chip.addEventListener('click', () => {
+      pendingAttachments = pendingAttachments.filter((candidate) => candidate !== item);
+      renderAttachments();
+    });
+    attachmentList.append(chip);
+  }
+}
+
+function addAttachment(item) {
+  if (pendingAttachments.length >= 3) throw new Error('每条消息最多发送 3 个附件');
+  pendingAttachments.push(item);
+  renderAttachments();
+}
+
+function showPathEntry(visible) {
+  togglePath.setAttribute('aria-expanded', String(visible));
+  pathEntry.hidden = !visible;
+  if (visible) filePath.focus();
+}
+
+togglePath.addEventListener('click', () => showPathEntry(pathEntry.hidden));
+filePath.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') { showPathEntry(false); togglePath.focus(); }
+  if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); readButton.click(); }
+});
+
+readButton.addEventListener('click', async () => {
+  readButton.disabled = true;
+  try {
+    addAttachment(await window.petApp.readChatFile(filePath.value));
+    filePath.value = '';
+    attachStatus.textContent = '';
+    showPathEntry(false);
+    inputEl.focus();
+  } catch (error) { attachStatus.textContent = error.message; }
+  finally { readButton.disabled = false; }
+});
+
+imageButton.addEventListener('click', () => filePicker.click());
+filePicker.addEventListener('change', async () => {
+  const files = [...filePicker.files];
+  filePicker.value = '';
+  try {
+    for (const file of files) {
+      if (file.size > 8 * 1024 * 1024) throw new Error('图片不能超过 8 MB');
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('读取图片失败'));
+        reader.readAsDataURL(file);
+      });
+      addAttachment({ kind: 'image', name: file.name, dataUrl });
+    }
+    attachStatus.textContent = '';
+  } catch (error) { attachStatus.textContent = error.message; }
+});
+
+function updateAiCapabilities(settings) {
+  if (settings.characterName) {
+    characterName = settings.characterName;
+    document.title = `和${characterName}聊天`;
+    document.querySelector('header .title').textContent = `和${characterName}聊天`;
+    inputEl.placeholder = `和${characterName}说点什么…`;
+  }
+  imageButton.disabled = !settings.supportsImages;
+  imageButton.title = settings.supportsImages ? '' : '当前模型未启用图像输入';
+}
+
+window.petApp.getAiSettings().then(updateAiCapabilities).catch(() => {});
+window.petApp.onAiSettingsUpdated(updateAiCapabilities);
+messagesEl.addEventListener('click', (event) => {
+  const link = event.target.closest('a');
+  if (!link) return;
+  event.preventDefault();
+  window.petApp.openChatLink(link.href).catch((error) => { attachStatus.textContent = error.message; });
+});
 
 window.petApp.getChatHistory().then(paintHistory);
 window.petApp.onChatHistoryUpdated(paintHistory);
 
 sendBtn.addEventListener('click', sendMessage);
 inputEl.addEventListener('keydown', (event) => {
-  if (event.key === 'Enter' && !event.shiftKey) {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
     sendMessage();
   }
 });
 clearBtn.addEventListener('click', async () => {
-  await window.petApp.clearChatHistory();
-  paintHistory([]);
+  try {
+    await window.petApp.clearChatHistory();
+    pendingAttachments = [];
+    renderAttachments();
+    paintHistory([]);
+  } catch (error) { attachStatus.textContent = error.message; }
 });
 document.querySelectorAll('[data-prompt]').forEach((button) => {
   button.addEventListener('click', () => {

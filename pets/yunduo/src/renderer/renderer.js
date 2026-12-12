@@ -21,6 +21,7 @@ let pointerDownAt = 0;
 let lastPointer = null;
 let autoTimer = null;
 let started = false;
+let autoInteract = true;
 
 const AUTO_MIN = 22_000;
 const AUTO_MAX = 40_000;
@@ -89,6 +90,7 @@ function autoCandidates() {
 
 function scheduleAuto(delay = randomBetween(AUTO_MIN, AUTO_MAX)) {
   clearAuto();
+  if (!autoInteract) return;
   autoTimer = setTimeout(() => {
     const pool = autoCandidates().filter((a) => states[a.id] && !dragging && current === 'idle');
     if (!pool.length) { scheduleAuto(AUTO_RETRY); return; }
@@ -277,11 +279,18 @@ window.addEventListener('contextmenu', (event) => {
   window.petApp.showContextMenu();
 });
 
-window.petApp.onSettingsUpdated((next) => { if (next.scale) document.documentElement.style.setProperty('--pet-scale', next.scale); });
+window.petApp.onSettingsUpdated((next) => {
+  if (next.scale) document.documentElement.style.setProperty('--pet-scale', next.scale);
+  if (typeof next.autoInteract === 'boolean' && autoInteract !== next.autoInteract) {
+    autoInteract = next.autoInteract;
+    if (manifest) scheduleAuto();
+  }
+});
 window.petApp.onPlayState(({ state, transientMs }) => { setState(state, transientMs); scheduleAuto(); });
 
 window.petApp.getInitialState().then((initial) => {
   manifest = initial;
+  autoInteract = initial.autoInteract !== false;
   states = buildStates(manifest);
   canvas.width = manifest.cell.w;
   canvas.height = manifest.cell.h;

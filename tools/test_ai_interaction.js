@@ -2,6 +2,9 @@ const assert = require('assert');
 const http = require('http');
 
 const AI = require('../pets/yunduo/src/ai-interaction');
+const { modelSettings, userCall } = require('../pets/yunduo/src/model-settings');
+const { chatAttachments } = require('../pets/yunduo/src/chat-attachments');
+const profile = require('../pets/yunduo/assets/character.json');
 
 async function main() {
   assert.equal(AI.normalizeBaseUrl('https://api.deepseek.com'), 'https://api.deepseek.com/responses');
@@ -32,7 +35,6 @@ async function main() {
     'wave'
   );
 
-  const profile = { name: '云朵', summary: '温柔的小海豚玩偶' };
   const prompt = AI.buildPrompt(profile, {
     event: 'click',
     localTime: '13:30',
@@ -64,6 +66,39 @@ async function main() {
     tool: { name: 'create_note', arguments: { filename: '待办', format: 'md', content: '- 喝水' } }
   }), { allowedActions: ['idle', 'pat', 'wave'] });
   assert.equal(parsedChat.tool.name, 'create_note');
+
+  const requests = [];
+  const image = 'data:image/png;base64,YQ==';
+  const key = 'test-fixture-secret-without-prefix';
+  const common = {
+    apiKey: key, baseUrl: 'https://api.example.test/v1', model: 'fixture-model', profile,
+    context: { userName: userCall({ userGender: 'female' }) }, allowedActions: ['idle', 'wave'],
+  };
+  const limits = modelSettings({ contextTokens: '32K', maxOutputTokens: '2K', supportsImages: true, supportsReasoning: true, reasoningEffort: 'high', webSearch: true });
+  const long = `# 提纲\n\n${'云'.repeat(1800)}`;
+  const response = await AI.createChatInteraction({ ...common, limits, history: [{ role: 'user', text: '看图',
+    attachments: chatAttachments([{ kind: 'image', name: 'test.png', dataUrl: image }], true) }],
+    fetchImpl: async (url, options) => {
+      requests.push({ url, body: JSON.parse(options.body) });
+      const status = requests.length === 1 ? 422 : requests.length === 2 ? 404 : 200;
+      return { ok: status === 200, status, json: async () => ({ choices: [{ message: { content: JSON.stringify({ text: long, action: 'wave' }) } }] }) };
+    },
+  });
+  assert.equal(requests[0].body.reasoning.effort, 'high');
+  assert.equal(requests[0].body.tools[0].type, 'web_search');
+  assert.equal(requests[0].body.input[0].content[1].image_url, image);
+  assert.equal(requests[1].body.tools, undefined);
+  assert.match(requests[2].url, /\/chat\/completions$/);
+  assert.equal(requests[2].body.max_tokens, 2048);
+  assert.equal(requests[2].body.messages[1].content[1].image_url.url, image);
+  assert.equal(response.text, long);
+  await assert.rejects(AI.createInteraction({ ...common, limits, fetchImpl: async () => ({
+    ok: false, status: 401, json: async () => ({ error: { message: `Bearer ${key}，备份 sk-testingkey1234` } }),
+  }) }), (error) => !error.message.includes(key) && !error.message.includes('sk-testingkey1234'));
+  const budgeted = AI.buildChatPrompt(profile, common.context, ['idle'], [{ role: 'user', text: '云'.repeat(50000) }], modelSettings({ contextTokens: '4K' }));
+  assert.ok(Buffer.byteLength(budgeted.instructions + budgeted.input) / 2 + budgeted.maxOutputTokens <= 4096);
+  assert.equal(userCall({ userName: '橙子', userGender: 'male' }), '橙子');
+  assert.throws(() => chatAttachments([{ kind: 'image', name: 'test.png', dataUrl: image }], false), /模型能力/);
 
   const fakeResponse = {
     id: 'resp_test',

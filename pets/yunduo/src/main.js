@@ -11,7 +11,8 @@ const {
   safeStorage,
   powerMonitor,
   Notification,
-  clipboard
+  clipboard,
+  globalShortcut
 } = require('electron');
 const { spawn, execFile } = require('child_process');
 const fs = require('fs');
@@ -29,11 +30,16 @@ const {
   DEFAULT_MODEL: DEFAULT_AI_MODEL,
   normalizeBaseUrl: normalizeAiBaseUrl,
   categorizeProcess,
+  outputTextFromPayload,
   createInteraction: createAiInteraction,
-  createChatInteraction: createAiChatInteraction
+  createChatInteraction: createAiChatInteraction,
+  requestResponse: requestAiResponse
 } = require('./ai-interaction');
 const { executeOfficeTool } = require('./office-harness');
 const { ScheduleService } = require('./schedule-service');
+const { modelSettings, roleSettings, userCall, tokenCount } = require('./model-settings');
+const { readAttachment, chatAttachments } = require('./chat-attachments');
+const preferences = require('./preferences');
 
 const ROOT_DIR = path.join(__dirname, '..');
 const ASSETS_DIR = path.join(ROOT_DIR, 'assets');
@@ -43,7 +49,7 @@ const TRAY_ICON_PATH = path.join(ASSETS_DIR, 'tray.png');
 
 const SCALE_MIN = 0.5;
 const SCALE_MAX = 2.5;
-const SCALE_STEP = 0.1;
+const SCALE_STEP = 0.05;
 const UPDATE_REPO = 'KindLittleTurtle/yunduo-desktop-pet';
 const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const AI_COOLDOWN_MS = 15_000;
@@ -65,7 +71,10 @@ try {
   installedMode = marker.installed === true;
 } catch {}
 try {
-  if (installedMode) {
+  if (process.env.YUNDUO_USER_DATA) {
+    fs.mkdirSync(process.env.YUNDUO_USER_DATA, { recursive: true });
+    app.setPath('userData', path.resolve(process.env.YUNDUO_USER_DATA));
+  } else if (installedMode) {
     const stableData = path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'YunduoPet', 'userdata');
     fs.mkdirSync(stableData, { recursive: true });
     app.setPath('userData', stableData);
@@ -76,6 +85,9 @@ try {
     app.setPath('userData', portable);
   }
 } catch {}
+
+const primaryInstance = app.requestSingleInstanceLock?.() !== false;
+if (!primaryInstance) app.quit();
 
 // 启动日志：桌面双击时看不到控制台，所以同时写一份到 userData，
 // 出问题时把 pet-startup.log 发出来就能定位。
@@ -97,6 +109,7 @@ function log(...args) {
 
 let mainWindow = null;
 let tray = null;
+let restoreChip = null;
 let settings = null;
 let dragState = null;
 let isQuitting = false;
@@ -112,9 +125,11 @@ let pendingSpeech = null;
 let lastSpeechTopic = null;
 let aiSettingsWindow = null;
 let chatWindow = null;
+let panelWindow = null;
 let chatHistory = [];
 let chatMemory = [];
 let chatBusy = false;
+let preferenceStore = preferences.emptyStore();
 let scheduleWindow = null;
 let scheduleService = null;
 let scheduleTimer = null;
@@ -124,6 +139,7 @@ let lastForegroundCategory = '使用电脑';
 let aiContextTimer = null;
 let aiProactiveTimer = null;
 let aiContextPolling = false;
+let nextRoamAt = 0;
 
 function getSettingsPath() {
   return path.join(app.getPath('userData'), 'settings.json');
@@ -148,6 +164,7 @@ function readSettings() {
     alwaysOnTop: true,
     hidden: false,
     bounds: null,
+    updateRepo: UPDATE_REPO,
     lastUpdateCheckAt: 0,
     downloadMirror: 'auto',
     ai: {
@@ -158,7 +175,11 @@ function readSettings() {
       apiKeyEnc: '',
       shareContext: false,
       proactive: false,
-      proactiveMinutes: 2
+      proactiveMinutes: 2,
+      autoInteract: true,
+      roam: false,
+      ...modelSettings(),
+      ...roleSettings()
     }
   };
   try {
@@ -170,6 +191,7 @@ function readSettings() {
       scale: clampScale(parsed.scale),
       alwaysOnTop: typeof parsed.alwaysOnTop === 'boolean' ? parsed.alwaysOnTop : true,
       hidden: typeof parsed.hidden === 'boolean' ? parsed.hidden : false,
+      updateRepo: validUpdateRepo(parsed.updateRepo) || UPDATE_REPO,
       lastUpdateCheckAt: Number(parsed.lastUpdateCheckAt) || 0,
       downloadMirror: ['auto', 'direct', 'ghfast', 'ghproxy', 'ghproxyNet'].includes(parsed.downloadMirror)
         ? parsed.downloadMirror
@@ -182,7 +204,10 @@ function readSettings() {
         model: Object.prototype.hasOwnProperty.call(parsedAi, 'model')
           ? (typeof parsedAi.model === 'string' ? parsedAi.model.trim() : '')
           : DEFAULT_AI_MODEL,
-        userName: typeof parsedAi.userName === 'string' ? parsedAi.userName.trim().slice(0, 24) : '',
+        ...roleSettings(parsedAi),
+        ...modelSettings(parsedAi),
+        autoInteract: parsedAi.autoInteract !== false,
+        roam: parsedAi.roam === true,
         apiKeyEnc: typeof parsedAi.apiKeyEnc === 'string' ? parsedAi.apiKeyEnc : '',
         shareContext: parsedAi.shareContext === true,
         proactive: parsedAi.proactive === true,
@@ -253,6 +278,7 @@ function emitSettings() {
   mainWindow.webContents.send('settings-updated', {
     scale: settings.scale,
     alwaysOnTop: settings.alwaysOnTop,
+    autoInteract: settings.ai.autoInteract,
     hidden: settings.hidden
   });
 }
@@ -267,6 +293,11 @@ function setWindowVisibility(visible) {
     mainWindow.show();
     mainWindow.showInactive();
     mainWindow.moveTop();
+    mainWindow.setSkipTaskbar?.(true);
+  } else if (globalShortcut && !hasTrayEntry()) {
+    mainWindow.setSkipTaskbar(false);
+    mainWindow.minimize();
+    hideSpeech();
   } else {
     mainWindow.hide();
     hideSpeech();
@@ -274,6 +305,28 @@ function setWindowVisibility(visible) {
   saveSettings();
   updateTrayMenu();
   emitSettings();
+  updateRestoreChip();
+}
+
+function hasTrayEntry() {
+  if (process.platform !== 'win32') return Boolean(tray);
+  try { return Boolean(tray?.getBounds().width); } catch { return false; }
+}
+
+function updateRestoreChip() {
+  if (!settings?.hidden || hasTrayEntry()) {
+    if (restoreChip && !restoreChip.isDestroyed()) restoreChip.hide();
+    return;
+  }
+  if (!restoreChip || restoreChip.isDestroyed()) {
+    const work = screen.getPrimaryDisplay().workArea;
+    restoreChip = new BrowserWindow({ x: work.x + work.width - 150, y: work.y + 18, width: 132, height: 44,
+      frame: false, skipTaskbar: true, resizable: false, alwaysOnTop: true, show: false, backgroundColor: '#252930',
+      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
+    });
+    restoreChip.loadFile(path.join(__dirname, 'renderer', 'restore.html'));
+  }
+  restoreChip.showInactive();
 }
 
 function setScale(scale) {
@@ -317,6 +370,7 @@ function openScalePanel() {
   });
   scalePanel.setMenu(null);
   scalePanel.loadFile(path.join(__dirname, 'renderer', 'scale.html'));
+  reuseWindow(scalePanel);
   scalePanel.on('closed', () => { scalePanel = null; });
   scalePanel.webContents.on('did-finish-load', () => {
     scalePanel.webContents.send('scale-changed', settings.scale);
@@ -524,7 +578,64 @@ async function promptInstallUpdate(result) {
     openReleasePage(result.releaseUrl);
     return;
   }
-  if (choice.response === 0) await downloadAndApplyUpdate(result);
+  if (choice.response === 0) {
+    if (result.nativeInstaller) await downloadNativeUpdate(result);
+    else await downloadAndApplyUpdate(result);
+  }
+}
+
+function validUpdateRepo(value) {
+  const repo = String(value || '').trim();
+  return /^[\w-]+\/[\w.-]+$/.test(repo) ? repo : '';
+}
+
+async function downloadNativeUpdate(result) {
+  const asset = result.asset;
+  const expectedSha256 = await resolveExpectedSha256({ asset, release: result.release });
+  const folder = fs.mkdtempSync(path.join(app.getPath('temp'), 'yunduo-update-'));
+  const destination = path.join(folder, path.basename(asset.name));
+  const urls = buildDownloadUrls(asset.browser_download_url, settings.downloadMirror);
+  const controller = new AbortController();
+  updateAbortController = controller;
+  const timeout = setTimeout(() => controller.abort(), 180_000);
+  let retained = false;
+  try {
+    openUpdateWindow({ title: '下载更新', status: '正在下载并验证 SHA256…', cancellable: true });
+    let lastError;
+    for (const url of urls) {
+      try {
+        await downloadAsset({ asset, url, destination, expectedSha256, signal: controller.signal,
+          onProgress: ({ percent }) => sendUpdateStatus({ title: '下载更新', status: '正在下载更新', percent, cancellable: true }),
+        });
+        lastError = null;
+        break;
+      } catch (error) {
+        lastError = error;
+        if (controller.signal.aborted) break;
+      }
+    }
+    if (lastError || !fs.existsSync(destination)) throw lastError || new Error('没有可用的下载源');
+    closeUpdateWindow();
+    const choice = await showMessageBox({ type: 'info', title: '已验证更新包', message: `打开 ${asset.name} 安装更新？`,
+      buttons: ['打开更新包', '稍后'], defaultId: 0, cancelId: 1 });
+    if (choice.response !== 0) return;
+    if (process.platform === 'linux' && /\.AppImage$/i.test(destination)) {
+      fs.chmodSync(destination, 0o700);
+      const child = spawn(destination, [], { detached: true, stdio: 'ignore' });
+      await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
+      child.unref();
+    } else {
+      const error = await shell.openPath(destination);
+      if (error) throw new Error(error);
+    }
+    retained = true;
+    if (process.platform === 'win32' || /\.AppImage$/i.test(destination)) app.quit();
+  } finally {
+    clearTimeout(timeout);
+    updateAbortController = null;
+    closeUpdateWindow();
+    if (!retained) fs.rmSync(folder, { recursive: true, force: true });
+  }
 }
 
 function downloadSourceLabel(url) {
@@ -547,12 +658,15 @@ async function performUpdateCheck({ manual = false } = {}) {
   }
 
   try {
+    const nativeInstaller = process.platform !== 'win32' || updateLayoutInfo().layout === 'builder';
     const result = await checkGitHubUpdates({
       currentVersion: app.getVersion(),
-      repo: UPDATE_REPO,
+      repo: settings.updateRepo || UPDATE_REPO,
       platform: process.platform,
-      arch: process.arch
+      arch: process.arch,
+      installer: nativeInstaller,
     });
+    result.nativeInstaller = nativeInstaller;
     settings.lastUpdateCheckAt = Date.now();
     saveSettings();
     availableUpdate = result.updateAvailable ? result : null;
@@ -571,24 +685,6 @@ async function performUpdateCheck({ manual = false } = {}) {
       return;
     }
     if (!result.asset) throw new Error(`v${result.latestVersion} 没有当前平台的可用安装资产`);
-
-    if (process.platform !== 'win32' || updateLayoutInfo().layout === 'builder') {
-      if (manual) {
-        closeUpdateWindow();
-        const choice = await showMessageBox({
-          type: 'info',
-          title: '发现新版本',
-          message: `GitHub 最新版本为 v${result.latestVersion}`,
-          detail: '当前系统支持检查更新，但这个安装包不能使用原位自动覆盖。请前往 Release 下载对应平台的安装包。',
-          buttons: ['打开发布页', '稍后'],
-          defaultId: 0,
-          cancelId: 1,
-          noLink: true
-        });
-        if (choice.response === 0) openReleasePage(result.releaseUrl);
-      }
-      return;
-    }
 
     if (!app.isPackaged) {
       if (manual) {
@@ -776,6 +872,11 @@ function loadCharacterProfile() {
   return JSON.parse(fs.readFileSync(profilePath, 'utf8'));
 }
 
+function savePreferences() {
+  if (!preferences.save(app.getPath('userData'), preferenceStore)) throw new Error('无法将偏好保存到本机');
+  return preferenceStore.items;
+}
+
 function decryptAiKey(value) {
   if (!value) return '';
   try {
@@ -796,10 +897,11 @@ function aiRuntimeConfig(overrides = {}) {
   let apiKey = String(overrides.apiKey || process.env.YUNDUO_AI_KEY || '').trim();
   if (!apiKey) apiKey = decryptAiKey(settings.ai.apiKeyEnc);
   return {
-    baseUrl: normalizeAiBaseUrl(baseUrl),
+    baseUrl,
     model,
     apiKey,
-    userName: String(overrides.userName ?? settings.ai.userName ?? '').trim().slice(0, 24),
+    userName: userCall(roleSettings({ ...settings.ai, ...overrides })),
+    limits: modelSettings({ ...settings.ai, ...overrides }),
     enabled: settings.ai.enabled,
     shareContext: settings.ai.shareContext,
     proactive: settings.ai.proactive,
@@ -811,7 +913,12 @@ function aiSettingsView() {
   return {
     baseUrl: settings.ai.baseUrl,
     model: settings.ai.model,
-    userName: settings.ai.userName,
+    ...roleSettings(settings.ai),
+    ...modelSettings(settings.ai),
+    updateRepo: settings.updateRepo,
+    autoInteract: settings.ai.autoInteract !== false,
+    roam: settings.ai.roam === true,
+    proactiveMinutes: settings.ai.proactiveMinutes,
     hasApiKey: Boolean(process.env.YUNDUO_AI_KEY || decryptAiKey(settings.ai.apiKeyEnc)),
     enabled: settings.ai.enabled,
     shareContext: settings.ai.shareContext,
@@ -820,10 +927,17 @@ function aiSettingsView() {
 }
 
 async function saveAiSettings(payload = {}) {
-  const normalizedBaseUrl = normalizeAiBaseUrl(payload.baseUrl || DEFAULT_AI_BASE_URL);
-  const baseUrl = normalizedBaseUrl.replace(/\/responses$/i, '');
+  const baseUrl = String(payload.baseUrl || DEFAULT_AI_BASE_URL).trim();
+  normalizeAiBaseUrl(baseUrl);
   const model = String(payload.model || '').trim();
   if (payload.enabled && !model) throw new Error('启用 AI 前需要填写模型名');
+  if (payload.updateRepo !== undefined && !validUpdateRepo(payload.updateRepo)) throw new Error('更新仓库请使用 owner/repo 格式');
+  if (payload.contextTokens !== undefined && (tokenCount(payload.contextTokens, 0) < 4096 || tokenCount(payload.contextTokens, 0) > 2_000_000)) {
+    throw new Error('上下文范围为 4096 到 2,000,000 tokens');
+  }
+  if (payload.maxOutputTokens !== undefined && (tokenCount(payload.maxOutputTokens, 0) < 64 || tokenCount(payload.maxOutputTokens, 0) > 32768)) {
+    throw new Error('最大输出范围为 64 到 32,768 tokens');
+  }
 
   let encrypted = settings.ai.apiKeyEnc;
   const suppliedKey = String(payload.apiKey || '').trim();
@@ -842,14 +956,23 @@ async function saveAiSettings(payload = {}) {
     enabled: payload.enabled === true,
     baseUrl,
     model,
-    userName: String(payload.userName || '').trim().slice(0, 24),
+    ...roleSettings({ ...settings.ai, ...payload }),
+    ...modelSettings({ ...settings.ai, ...payload }),
+    autoInteract: payload.autoInteract !== false,
+    roam: payload.roam === true,
     apiKeyEnc: encrypted,
     shareContext: payload.shareContext === true,
     proactive: payload.proactive === true,
     proactiveMinutes: Math.min(30, Math.max(1, Number(payload.proactiveMinutes) || 2))
   };
+  if (payload.updateRepo !== undefined) settings.updateRepo = validUpdateRepo(payload.updateRepo);
   saveSettings();
   restartAiServices();
+  updateTrayMenu();
+  emitSettings();
+  for (const win of [chatWindow, panelWindow]) {
+    if (win && !win.isDestroyed()) win.webContents.send('ai-settings-updated', aiSettingsView());
+  }
   return { ok: true };
 }
 
@@ -861,6 +984,7 @@ async function testAiConnection(payload = {}) {
     baseUrl: config.baseUrl,
     apiKey: config.apiKey,
     model: config.model,
+    limits: config.limits,
     profile: loadCharacterProfile(),
     context: {
       event: 'api-test',
@@ -872,7 +996,18 @@ async function testAiConnection(payload = {}) {
     },
     allowedActions: allowedAiActions()
   });
-  return { text: result.text, action: result.action };
+  return { text: result.text, action: result.action, style: result.style };
+}
+
+async function testWebSearch(payload) {
+  const config = aiRuntimeConfig(payload);
+  if (!config.apiKey || !config.model) throw new Error('请先填写模型和 API Key');
+  if (config.limits.apiStyle === 'chat') throw new Error('联网搜索探测适用于 Responses 接口');
+  await requestAiResponse({
+    ...config, purpose: 'search-probe', instructions: '只回复 OK', input: '连接测试',
+    maxOutputTokens: 64, timeoutMs: 20000,
+  });
+  return true;
 }
 
 function positionSpeechWindow() {
@@ -1009,32 +1144,52 @@ function restartAiServices() {
   } else {
     lastForegroundCategory = '使用电脑';
   }
-  if (settings.ai.enabled && settings.ai.proactive) {
+  if (settings.ai.autoInteract && (settings.ai.proactive || settings.ai.roam)) {
     const proactiveCooldown = Math.max(1, Number(settings.ai.proactiveMinutes) || 2) * 60_000;
     aiProactiveTimer = setInterval(() => {
       if (settings.hidden || aiBusy || Date.now() - lastAiInteractionAt < proactiveCooldown) return;
       const idleSeconds = powerMonitor ? powerMonitor.getSystemIdleTime() : 0;
-      if (idleSeconds >= 60) generateAiInteraction('idle');
+      if (idleSeconds < 60 || chatBusy) return;
+      if (settings.ai.roam && Date.now() >= nextRoamAt && settings.ai.enabled) {
+        nextRoamAt = Date.now() + (4 + Math.random() * 5) * 60_000;
+        roamAround();
+      } else if (settings.ai.proactive) generateAiInteraction('idle');
     }, 30_000);
   }
 }
 
+function offlineInteraction(event) {
+  const lines = {
+    click: ['摸摸头收到啦。', 'pat'],
+    'double-click': ['朵朵轻轻跳一下。', 'jump'],
+    'drag-end': ['这里景色也不错。', 'wave'],
+    idle: ['朵朵在旁边待一小会儿。', 'bored'],
+    manual: ['朵朵在这里呀。', 'wave'],
+  };
+  const [text, action] = lines[event] || lines.manual;
+  return { text, action, offline: true };
+}
+
+function showInteraction(result, event) {
+  lastAiInteractionAt = Date.now();
+  const row = pet.rows.find((item) => item.id === result.action);
+  if (row && (!result.offline || !['click', 'double-click'].includes(event))) playState(row.id, row.transientMs || 3000);
+  showSpeech(result.text, { event, action: result.action, requestId: result.requestId });
+  return result;
+}
+
 async function generateAiInteraction(event = 'manual', { manual = false } = {}) {
-  if (process.env.YUNDUO_DISABLE_AI === '1') return null;
-  if (aiBusy) return null;
-  if (!manual && !settings.ai.enabled) return null;
+  if (process.env.YUNDUO_DISABLE_AI === '1' || aiBusy || settings.hidden) return null;
   if (!manual && Date.now() - lastAiInteractionAt < AI_COOLDOWN_MS) return null;
   const config = aiRuntimeConfig();
-  if (!config.apiKey || !config.model) {
-    if (manual) dialog.showErrorBox('AI 互动未配置', '请先在右键菜单中打开「AI 互动设置」，填写 API 地址、模型名和 API Key。');
-    return null;
-  }
+  if ((!config.enabled && !manual) || !config.apiKey || !config.model) return showInteraction(offlineInteraction(event), event);
   aiBusy = true;
   try {
     const result = await createAiInteraction({
       baseUrl: config.baseUrl,
       apiKey: config.apiKey,
       model: config.model,
+      limits: config.limits,
       profile: loadCharacterProfile(),
       context: {
         event,
@@ -1046,19 +1201,49 @@ async function generateAiInteraction(event = 'manual', { manual = false } = {}) 
       },
       allowedActions: allowedAiActions()
     });
-    lastAiInteractionAt = Date.now();
-    const row = pet.rows.find((item) => item.id === result.action);
-    playState(result.action, result.action === 'idle' ? 0 : (row?.transientMs || 3000));
-    showSpeech(result.text, { event, action: result.action, requestId: result.requestId });
     log('AI interaction', event, result.action, result.requestId || '');
-    return result;
+    return showInteraction(result, event);
   } catch (error) {
     log('AI interaction failed', error.message);
-    if (manual) dialog.showErrorBox('AI 互动失败', error.message);
-    return null;
+    return showInteraction(offlineInteraction(event), event);
   } finally {
     aiBusy = false;
   }
+}
+
+async function roamAround() {
+  const config = aiRuntimeConfig();
+  if (!config.apiKey || !config.model || dragState || !mainWindow || process.env.YUNDUO_DISABLE_AI === '1') return;
+  aiBusy = true;
+  try {
+    const { payload } = await requestAiResponse({
+      ...config, instructions: '你是朵朵，请为低打扰桌面漫游选择方向。只输出 left、right、up、down 或 stay。',
+      input: '选一个方向，朵朵会在屏幕工作区内走一小段。', maxOutputTokens: 32, timeoutMs: 15000,
+    });
+    const direction = outputTextFromPayload(payload).trim().toLowerCase();
+    const vector = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[direction];
+    if (!Array.isArray(vector) || !settings.ai.roam || settings.hidden || dragState) return;
+    const start = mainWindow.getBounds();
+    const work = screen.getDisplayMatching(start).workArea;
+    const point = (sign) => ({
+      x: Math.max(work.x, Math.min(start.x + sign * vector[0] * 95, work.x + work.width - start.width)),
+      y: Math.max(work.y, Math.min(start.y + sign * vector[1] * 95, work.y + work.height - start.height)),
+    });
+    let destination = point(1);
+    if (Math.abs(destination.x - start.x) + Math.abs(destination.y - start.y) < 12) destination = point(-1);
+    if (Math.abs(destination.x - start.x) + Math.abs(destination.y - start.y) < 12) return;
+    playState('run', 1800);
+    for (let step = 1; step <= 10; step++) {
+      if (dragState || settings.hidden || mainWindow.isDestroyed()) break;
+      mainWindow.setPosition(Math.round(start.x + (destination.x - start.x) * step / 10), Math.round(start.y + (destination.y - start.y) * step / 10));
+      await new Promise((resolve) => setTimeout(resolve, 55));
+    }
+    if (!mainWindow.isDestroyed()) {
+      settings.bounds = mainWindow.getBounds();
+      saveSettings();
+    }
+  } catch (error) { log('AI roam failed', error.message); }
+  finally { aiBusy = false; }
 }
 
 function openAiSettings() {
@@ -1086,6 +1271,7 @@ function openAiSettings() {
   });
   aiSettingsWindow.setMenu(null);
   aiSettingsWindow.loadFile(path.join(__dirname, 'renderer', 'ai-settings.html'));
+  reuseWindow(aiSettingsWindow);
   aiSettingsWindow.on('closed', () => { aiSettingsWindow = null; });
 }
 
@@ -1161,6 +1347,7 @@ function openScheduleManager() {
   });
   scheduleWindow.setMenu(null);
   scheduleWindow.loadFile(path.join(__dirname, 'renderer', 'schedule.html'));
+  reuseWindow(scheduleWindow);
   scheduleWindow.on('closed', () => { scheduleWindow = null; });
 }
 
@@ -1217,17 +1404,21 @@ function scheduleReminder(minutes, message) {
 }
 
 function chatHistoryView() {
-  return chatHistory.map((item) => ({ role: item.role, text: item.text, source: item.source || '' }));
+  return chatHistory.map(({ role, text, source, attachments, toolResults, remembered }) => ({
+    role, text, source: source || '',
+    attachments: attachments?.map(({ kind, name }) => ({ kind, name })),
+    toolResults,
+    remembered,
+  }));
 }
 
 function emitChatHistory() {
-  if (!chatWindow || chatWindow.isDestroyed()) return;
   const payload = chatHistoryView();
-  const send = () => {
-    if (chatWindow && !chatWindow.isDestroyed()) chatWindow.webContents.send('chat-history-updated', payload);
-  };
-  if (chatWindow.webContents.isLoading()) chatWindow.webContents.once('did-finish-load', send);
-  else send();
+  for (const win of [chatWindow, panelWindow]) {
+    if (win && !win.isDestroyed() && !win.webContents.isLoading()) {
+      win.webContents.send('chat-history-updated', payload);
+    }
+  }
 }
 
 async function continueSpeechTopic() {
@@ -1270,8 +1461,32 @@ function openChatWindow() {
     }
   });
   chatWindow.setMenu(null);
+  chatWindow.webContents.setWindowOpenHandler?.(() => ({ action: 'deny' }));
   chatWindow.loadFile(path.join(__dirname, 'renderer', 'chat.html'));
+  reuseWindow(chatWindow);
   chatWindow.on('closed', () => { chatWindow = null; });
+}
+
+function reuseWindow(win) {
+  win.on('close', (event) => {
+    if (isQuitting) return;
+    event.preventDefault();
+    win.hide();
+  });
+}
+
+function openPanel() {
+  if (!panelWindow || panelWindow.isDestroyed()) {
+    panelWindow = new BrowserWindow({
+      width: 500, height: 670, title: `${displayName()} · 控制台`, backgroundColor: '#191c21',
+      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
+    });
+    panelWindow.setMenu(null);
+    panelWindow.loadFile(path.join(__dirname, 'renderer', 'panel.html'));
+    reuseWindow(panelWindow);
+  }
+  panelWindow.show();
+  panelWindow.focus();
 }
 
 async function executeAssistantTool(tool, { userText = '' } = {}) {
@@ -1334,8 +1549,10 @@ async function executeAssistantTool(tool, { userText = '' } = {}) {
   });
 }
 
-async function handleChatMessage(text) {
-  const userText = String(text || '').trim();
+async function handleChatMessage(input) {
+  const text = typeof input === 'string' ? input : input?.text;
+  const attachments = chatAttachments(input?.attachments, settings.ai.supportsImages);
+  const userText = String(text || (attachments.length ? '请查看我附上的文件。' : '')).trim();
   if (!userText) throw new Error('消息为空');
   if (userText.length > 2000) throw new Error('单条消息最多 2000 字');
   if (chatBusy) throw new Error('云朵还在回复上一条消息');
@@ -1344,7 +1561,7 @@ async function handleChatMessage(text) {
   if (!config.model) throw new Error('请先在 AI 互动设置中填写模型名');
 
   chatBusy = true;
-  const userEntry = { role: 'user', text: userText };
+  const userEntry = { role: 'user', text: userText, attachments };
   chatHistory.push(userEntry);
   chatHistory = chatHistory.slice(-24);
   chatMemory.push(userEntry);
@@ -1357,13 +1574,15 @@ async function handleChatMessage(text) {
         baseUrl: config.baseUrl,
         apiKey: config.apiKey,
         model: config.model,
+        limits: config.limits,
         profile: loadCharacterProfile(),
         context: {
           localTime: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }),
           localDateTime: localIsoWithOffset(),
           idleSeconds: powerMonitor ? powerMonitor.getSystemIdleTime() : 0,
           appCategory: config.shareContext ? lastForegroundCategory : '未共享',
-          userName: config.userName
+          userName: config.userName,
+          preferences: preferences.promptItems(preferenceStore)
         },
         allowedActions: allowedAiActions(),
         history: chatMemory
@@ -1386,7 +1605,9 @@ async function handleChatMessage(text) {
     }
 
     const result = finalResult || { text: '朵朵做完啦。', action: 'pat' };
-    const assistant = { role: 'assistant', text: result.text };
+    const remembered = attachments.length ? [] : preferences.merge(preferenceStore, result.memory || []);
+    if (remembered.length) savePreferences();
+    const assistant = { role: 'assistant', text: result.text, toolResults, remembered };
     chatHistory.push(assistant);
     chatHistory = chatHistory.slice(-24);
     chatMemory.push(assistant);
@@ -1395,6 +1616,7 @@ async function handleChatMessage(text) {
     playState(result.action, row?.transientMs || 2500);
     showSpeech(result.text.slice(0, 90));
     lastAiInteractionAt = Date.now();
+    emitChatHistory();
     log('AI chat', result.action, toolResults.map((item) => item.action).join(',') || 'none', result.requestId || '');
     return {
       message: assistant,
@@ -1432,10 +1654,15 @@ function resetPosition() {
   emitSettings();
 }
 
+function displayName() {
+  return settings.ai.petNickname || pet.displayName;
+}
+
 function buildMenuTemplate(isTrayMenu) {
-  const name = pet.displayName;
+  const name = displayName();
   const actionRows = pet.rows.filter((row) => row.menu !== false);
   return [
+    { label: '控制台与动作画廊…', click: openPanel },
     { label: settings.hidden ? `显示 ${name}` : `隐藏 ${name}`, click: () => setWindowVisibility(settings.hidden) },
     { label: '始终置顶', type: 'checkbox', checked: settings.alwaysOnTop, click: (item) => setAlwaysOnTop(item.checked) },
     { type: 'separator' },
@@ -1487,10 +1714,6 @@ function buildMenuTemplate(isTrayMenu) {
         },
         {
           label: '让云朵回应一下',
-          enabled: Boolean(
-            (settings.ai.model || process.env.YUNDUO_AI_MODEL)
-            && (settings.ai.apiKeyEnc || process.env.YUNDUO_AI_KEY)
-          ),
           click: () => generateAiInteraction('manual', { manual: true })
         }
       ]
@@ -1543,8 +1766,8 @@ function popupPetMenu() {
 function updateTrayMenu() {
   if (!tray) return;
   tray.setToolTip(availableUpdate
-    ? `${pet.displayName} · 新版 v${availableUpdate.latestVersion} 可用`
-    : pet.displayName);
+    ? `${displayName()} · 新版 v${availableUpdate.latestVersion} 可用`
+    : displayName());
   tray.setContextMenu(Menu.buildFromTemplate(buildMenuTemplate(true)));
 }
 
@@ -2124,7 +2347,7 @@ function createWindow() {
   });
 }
 
-ipcMain.handle('pet:get-initial-state', () => ({ ...pet, scale: settings.scale }));
+ipcMain.handle('pet:get-initial-state', () => ({ ...pet, displayName: displayName(), scale: settings.scale, autoInteract: settings.ai.autoInteract }));
 
 ipcMain.handle('pet:begin-drag', () => {
   if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -2165,15 +2388,47 @@ ipcMain.on('update:cancel', () => {
 ipcMain.handle('ai:get-settings', () => aiSettingsView());
 ipcMain.handle('ai:save-settings', (_event, payload) => saveAiSettings(payload));
 ipcMain.handle('ai:test', (_event, payload) => testAiConnection(payload));
+ipcMain.handle('ai:test-search', (_event, payload) => testWebSearch(payload));
+ipcMain.handle('chat:read-file', (_event, filename) => readAttachment(filename, settings.ai.supportsImages));
+ipcMain.handle('preferences:list', () => preferences.maintain(preferenceStore).items);
+ipcMain.handle('preferences:organize', () => {
+  preferences.maintain(preferenceStore);
+  return savePreferences();
+});
+ipcMain.handle('preferences:remove', (_event, id) => {
+  preferenceStore.items = preferenceStore.items.filter((item) => item.id !== id);
+  return savePreferences();
+});
+ipcMain.handle('preferences:clear', () => {
+  preferenceStore = preferences.emptyStore();
+  return savePreferences();
+});
 ipcMain.handle('speech:continue-topic', () => continueSpeechTopic());
 ipcMain.handle('chat:get-history', () => chatHistoryView());
 ipcMain.handle('chat:send', (_event, text) => handleChatMessage(text));
 ipcMain.handle('chat:clear', () => {
+  if (chatBusy) throw new Error('请等云朵回复后再清空');
   chatHistory = [];
   chatMemory = [];
+  emitChatHistory();
   return { ok: true };
 });
 ipcMain.handle('chat:open-output', (_event, target) => openChatOutput(target));
+ipcMain.handle('chat:open-link', (_event, target) => {
+  const url = new URL(target);
+  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new Error('链接格式不受支持');
+  return shell.openExternal(url.href);
+});
+ipcMain.handle('panel:tool', (_event, tool) => {
+  const tools = { chat: openChatWindow, settings: openAiSettings, schedule: openScheduleManager, scale: openScalePanel,
+    update: () => performUpdateCheck({ manual: true }) };
+  if (Object.hasOwn(tools, tool)) return tools[tool]();
+});
+ipcMain.handle('panel:play', (_event, action) => {
+  const row = pet.rows.find((item) => item.id === action);
+  if (row) playState(row.id, row.id === 'idle' ? 0 : row.transientMs || row.cycleMs || 3000);
+});
+ipcMain.handle('pet:restore', () => setWindowVisibility(true));
 ipcMain.handle('schedule:list', () => scheduleService ? scheduleService.list() : []);
 ipcMain.handle('schedule:create', (_event, payload) => {
   if (!scheduleService) throw new Error('日程服务尚未启动');
@@ -2197,6 +2452,7 @@ process.on('uncaughtException', (error) => {
 });
 
 app.whenReady().then(() => {
+  if (!primaryInstance) return;
   if (app.setAppUserModelId) app.setAppUserModelId('com.dsh.pet.yunduo');
   log('whenReady', `electron=${process.versions.electron}`, `chrome=${process.versions.chrome}`,
     `platform=${process.platform}`, `cwd=${process.cwd()}`, `resources=${process.resourcesPath}`,
@@ -2205,15 +2461,19 @@ app.whenReady().then(() => {
   try {
     loadPet();
     settings = readSettings();
+    preferenceStore = preferences.maintain(preferences.load(app.getPath('userData')));
     log('pet loaded', pet.displayName, `rows=${pet.rows.length}`, `scale=${settings.scale}`, `hidden=${settings.hidden}`);
     createWindow();
     log('window created');
     createTray();
+    globalShortcut?.register('CommandOrControl+Alt+Y', () => setWindowVisibility(settings.hidden));
+    if (settings.hidden && globalShortcut) setTimeout(updateRestoreChip, 1500).unref();
     log('tray created');
     initializeScheduleService();
     if (powerMonitor && powerMonitor.on) powerMonitor.on('resume', checkDueSchedules);
     restartAiServices();
     scheduleAutomaticUpdateCheck();
+    if (process.argv.includes('--utility=panel')) openPanel();
   } catch (error) {
     log('startup failed', error);
     dialog.showErrorBox(`${pet?.displayName || '桌面宠物'} 启动失败`, error.message);
@@ -2231,6 +2491,8 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => { isQuitting = true; });
+app.on('second-instance', () => { if (settings) setWindowVisibility(true); });
+app.on('will-quit', () => globalShortcut?.unregisterAll());
 // 注册该监听器即可阻止 Electron 在关闭全部窗口后自动退出。
 // 不要调用 event.preventDefault()：此事件不会传入 event 对象。
 app.on('window-all-closed', () => {});

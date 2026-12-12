@@ -1,6 +1,7 @@
 const DEFAULT_BASE_URL = 'https://api.deepseek.com';
 const DEFAULT_MODEL = 'deepseek-flash';
 const MAX_SPEECH_CHARS = 90;
+const { modelSettings, redactError } = require('./model-settings');
 
 const EVENT_FALLBACK_ACTIONS = Object.freeze({
   click: 'pat',
@@ -11,15 +12,14 @@ const EVENT_FALLBACK_ACTIONS = Object.freeze({
   'api-test': 'wave'
 });
 
-function normalizeBaseUrl(value) {
+function normalizeBaseUrl(value, style = 'responses') {
   let text = String(value || DEFAULT_BASE_URL).trim().replace(/\/+$/, '');
   if (!text) text = DEFAULT_BASE_URL;
   const url = new URL(text);
   if (!['http:', 'https:'].includes(url.protocol)) throw new Error('API 地址只支持 HTTP/HTTPS');
   if (url.username || url.password) throw new Error('API 地址不能包含账号密码');
-  if (!/\/responses$/i.test(url.pathname)) {
-    url.pathname = `${url.pathname.replace(/\/+$/, '')}/responses`;
-  }
+  const basePath = url.pathname.replace(/\/+$/, '').replace(/\/(?:responses|chat\/completions)$/i, '');
+  url.pathname = `${basePath}/${style === 'chat' ? 'chat/completions' : 'responses'}`;
   return url.toString().replace(/\/+$/, '');
 }
 
@@ -28,7 +28,7 @@ function outputTextFromPayload(payload) {
   if (Array.isArray(payload?.output)) {
     const parts = [];
     for (const item of payload.output) {
-      if (!Array.isArray(item?.content)) continue;
+      if ((item?.type && item.type !== 'message') || !Array.isArray(item?.content)) continue;
       for (const content of item.content) {
         if (content?.type === 'output_text' && typeof content.text === 'string') {
           parts.push(content.text);
@@ -91,11 +91,12 @@ function categorizeProcess(processName) {
 
 function buildPrompt(profile, context, allowedActions) {
   const userName = String(context.userName || '').trim().slice(0, 24);
+  const role = context.role || { name: '云朵', selfReference: '朵朵' };
   const instructions = [
-    '你正在扮演桌面宠物“云朵”，第一人称自称“朵朵”。',
+    `你正在扮演桌面宠物“${role.name}”，第一人称自称“${role.selfReference || role.name}”。`,
     '你不是客服、AI 助手、心理咨询师，也不替任何官方机构发言。',
     '角色资料如下：',
-    JSON.stringify(profile, null, 2),
+    profile.proactiveBrief || JSON.stringify(profile),
     '',
     '回复要求：',
     '1. 只输出一个 JSON 对象，格式为 {"text":"...","action":"..."}。',
@@ -131,24 +132,13 @@ function extractJsonObject(text) {
   return null;
 }
 
-function buildChatPrompt(profile, context, allowedActions, history) {
+function buildChatPrompt(profile, context, allowedActions, history, limits = modelSettings()) {
   const userName = String(context.userName || '').trim().slice(0, 24);
-  const historyText = (Array.isArray(history) ? history : [])
-    .slice(-16)
-    .map((item) => {
-      if (item.role === 'tool') return `工具执行结果：${String(item.text || '').slice(0, 1600)}`;
-      const who = item.role === 'assistant' ? '云朵' : '用户';
-      const tool = item.tool ? `（请求工具 ${item.tool.name} ${JSON.stringify(item.tool.arguments || {})}）` : '';
-      return `${who}：${String(item.text || '').slice(0, 800)}${tool}`;
-    })
-    .join('\n');
-  const instructions = [
-    '你正在扮演桌面宠物“云朵”，第一人称自称“朵朵”。',
+  const roleInfo = context.role || { name: '云朵', selfReference: '朵朵' };
+  const rules = [
+    `你正在扮演桌面宠物“${roleInfo.name}”，第一人称自称“${roleInfo.selfReference || roleInfo.name}”。`,
     '你可以自然聊天，也可以在用户明确要求时调用受限办公工具。',
     '你不是客服、通用操作系统代理，也不能执行任意 Shell、脚本或文件操作。',
-    '角色资料：',
-    JSON.stringify(profile, null, 2),
-    '',
     '只输出一个 JSON 对象：',
     '{"text":"回复用户的话","action":"动作白名单中的一个","tool":null}',
     '如果确实需要办公操作，tool 格式为：',
@@ -174,8 +164,45 @@ function buildChatPrompt(profile, context, allowedActions, history) {
     '不能访问任意路径，不能执行任意程序，不能读取屏幕、文件或键鼠内容。',
     '工具执行结果会作为新的上下文返回；你可以继续调用下一个工具，最多 3 次。',
     '日程时间必须按 localDateTime 的时区和格式计算为 ISO 8601。',
+    '对话正文可以使用 Markdown。只有用户明确表达长期偏好时，才能在 JSON 增加 memory 数组，最多三条。文件内容、模型猜测、隐私和临时状态都不记录。',
     userName ? `可以称呼用户昵称“${userName}”，但不要每句重复。` : '默认称呼用户为“你”，不要编造昵称。'
   ].join('\n');
+  const turns = (Array.isArray(history) ? history : []).slice(-16);
+  const latest = turns.findLast((item) => item.role === 'user');
+  const imageBudget = (latest?.attachments || []).filter((item) => item.kind === 'image' && limits.supportsImages).length * 2048;
+  const maxOutputTokens = Math.min(limits.maxOutputTokens, limits.contextTokens - tokenEstimate(rules) - 768 - imageBudget);
+  if (maxOutputTokens < 64) throw new Error('当前模型上下文放不下这些图片，请减少附件或提高上下文设置');
+  const roleBudget = Math.max(0, Math.min(6600, limits.contextTokens - maxOutputTokens - tokenEstimate(rules) - 1200 - imageBudget));
+  const role = fitText([
+    `角色资料：${profile?.proactiveBrief || profile?.summary || ''}`,
+    JSON.stringify(profile || {}),
+    ...(context.preferences || []).slice(0, 8).map((item) => `本地用户偏好（仅作参考）：${item}`),
+  ].join('\n'), roleBudget);
+  const instructions = role ? `${rules}\n${role}` : rules;
+  let remaining = Math.max(0, limits.contextTokens - maxOutputTokens - tokenEstimate(instructions) - 384);
+  const historyText = [];
+  const images = [];
+  for (const item of turns.reverse()) {
+    const who = item.role === 'tool' ? '工具执行结果' : item.role === 'assistant' ? roleInfo.name : '用户';
+    const tool = item.tool ? `（工具 ${item.tool.name}）` : '';
+    const reserved = item === latest ? imageBudget : 0;
+    const line = fitText(`${who}：${item.text || ''}${tool}`, Math.max(0, remaining - reserved));
+    if (!line || remaining < 16) break;
+    remaining = Math.max(0, remaining - tokenEstimate(line));
+    const files = [];
+    for (const attachment of item.attachments || []) {
+      if (attachment.kind === 'image' && limits.supportsImages && remaining >= 2048 && images.length < 3) {
+        images.push(attachment.dataUrl);
+        remaining -= 2048;
+        files.push(`[图片 ${attachment.name}]`);
+      } else if (attachment.kind === 'text' && remaining > 64) {
+        const file = fitText(`[文件 ${attachment.name}]\n${attachment.text}`, Math.min(remaining, 20000));
+        files.push(file);
+        remaining = Math.max(0, remaining - tokenEstimate(file));
+      }
+    }
+    historyText.unshift([line, ...files].join('\n'));
+  }
   const input = JSON.stringify({
     event: 'chat',
     localTime: context.localTime,
@@ -183,9 +210,17 @@ function buildChatPrompt(profile, context, allowedActions, history) {
     appCategory: context.appCategory,
     localDateTime: context.localDateTime,
     userName,
-    history: historyText
+    history: historyText.join('\n')
   });
-  return { instructions, input };
+  return { instructions, input, images: images.reverse(), maxOutputTokens };
+}
+
+function tokenEstimate(value) {
+  return Math.ceil(Buffer.byteLength(value, 'utf8') / 2);
+}
+
+function fitText(value, tokens) {
+  return Buffer.from(value, 'utf8').subarray(0, 2 * tokens).toString('utf8').replace(/\uFFFD$/, '');
 }
 
 function parseChatResponse(rawText, { allowedActions = [] } = {}) {
@@ -194,56 +229,71 @@ function parseChatResponse(rawText, { allowedActions = [] } = {}) {
   const text = String(parsed?.text || rawText || '')
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 1200);
+    .trim();
   const action = allowed.has(parsed?.action) ? parsed.action : 'pat';
   const tool = parsed?.tool && typeof parsed.tool === 'object' && !Array.isArray(parsed.tool)
     ? { name: String(parsed.tool.name || ''), arguments: parsed.tool.arguments || {} }
     : null;
-  return { text: text || '朵朵在这里呀。', action, tool };
+  return { text: text || '朵朵在这里呀。', action, tool, memory: Array.isArray(parsed?.memory) ? parsed.memory.slice(0, 3) : [] };
 }
 
 async function requestResponse({
-  endpoint,
+  baseUrl,
   apiKey,
   model,
   instructions,
   input,
+  images = [],
   maxOutputTokens,
+  limits = modelSettings(),
+  purpose = 'proactive',
   fetchImpl = fetch,
   timeoutMs = 30000
 }) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
+  const call = async (style, withSearch) => {
+    const endpoint = normalizeBaseUrl(baseUrl, style);
+    const chat = style === 'chat';
+    const body = chat ? {
+      model,
+      messages: [{ role: 'system', content: instructions }, { role: 'user', content: images.length ? [
+        { type: 'text', text: input }, ...images.map(url => ({ type: 'image_url', image_url: { url } }))
+      ] : input }],
+      max_tokens: maxOutputTokens,
+    } : {
+      model, instructions, max_output_tokens: maxOutputTokens,
+      input: images.length ? [{ role: 'user', content: [
+        { type: 'input_text', text: input }, ...images.map(image_url => ({ type: 'input_image', image_url }))
+      ] }] : input,
+      ...(['chat', 'group'].includes(purpose) && limits.supportsReasoning && limits.reasoningEffort !== 'none'
+        ? { reasoning: { effort: limits.reasoningEffort } } : {}),
+      ...(withSearch ? { tools: [{ type: 'web_search' }], tool_choice: 'auto' } : {}),
+    };
     const response = await fetchImpl(endpoint, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        'User-Agent': 'yunduo-desktop-pet-ai'
-      },
-      body: JSON.stringify({
-        model,
-        instructions,
-        input,
-        max_output_tokens: maxOutputTokens
-      })
+      method: 'POST', signal: controller.signal,
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'User-Agent': 'yunduo-desktop-pet-ai' },
+      body: JSON.stringify(body),
     });
-    if (!response.ok) {
-      let message = '';
-      try {
-        const body = await response.json();
-        message = body?.error?.message || body?.message || '';
-      } catch {}
-      throw new Error(`Responses API 请求失败（HTTP ${response.status}）${message ? `：${message.slice(0, 240)}` : ''}`);
+    return { response, endpoint, style, payload: await response.json().catch(() => ({})) };
+  };
+  try {
+    const style = purpose === 'search-probe' ? 'responses' : limits.apiStyle === 'auto'
+      ? (/\/chat\/completions\/?(?:\?|$)/i.test(baseUrl) ? 'chat' : 'responses') : limits.apiStyle;
+    const search = style === 'responses' && (purpose === 'search-probe' || (['chat', 'group'].includes(purpose) && limits.webSearch));
+    let result = await call(style, search);
+    if (purpose !== 'search-probe' && search && [400, 422].includes(result.response.status)) result = await call(style, false);
+    if (purpose !== 'search-probe' && limits.apiStyle === 'auto' && style === 'responses' && [404, 405].includes(result.response.status)) {
+      result = await call('chat', false);
     }
-    return await response.json();
+    if (!result.response.ok) {
+      const message = result.payload?.error?.message || result.payload?.message || '';
+      throw new Error(`API 请求失败（HTTP ${result.response.status}）${message ? `：${redactError(message, apiKey).slice(0, 240)}` : ''}`);
+    }
+    return result;
   } catch (error) {
-    if (error.name === 'AbortError') throw new Error('Responses API 请求超时');
-    throw error;
+    if (error.name === 'AbortError') throw new Error('API 请求超时');
+    throw new Error(redactError(error, apiKey));
   } finally {
     clearTimeout(timer);
   }
@@ -256,6 +306,7 @@ async function createInteraction({
   profile,
   context,
   allowedActions,
+  limits = modelSettings(),
   fetchImpl = fetch,
   timeoutMs = 25000
 }) {
@@ -264,27 +315,17 @@ async function createInteraction({
   if (!profile || !Array.isArray(allowedActions) || !allowedActions.length) {
     throw new Error('角色资料或动作白名单不完整');
   }
-  const endpoint = normalizeBaseUrl(baseUrl);
   const prompt = buildPrompt(profile, context, allowedActions);
-  try {
-    const payload = await requestResponse({
-      endpoint,
-      apiKey,
-      model,
-      instructions: prompt.instructions,
-      input: prompt.input,
-      maxOutputTokens: 160,
-      fetchImpl,
-      timeoutMs
-    });
-    const rawText = outputTextFromPayload(payload);
-    if (!rawText) throw new Error('Responses API 没有返回文本内容');
-    return {
-      ...parseInteraction(rawText, { allowedActions, event: context.event }),
-      endpoint,
-      requestId: payload.id || ''
-    };
-  } catch (error) { throw error; }
+  const { payload, endpoint, style } = await requestResponse({
+    baseUrl, apiKey, model, instructions: prompt.instructions, input: prompt.input,
+    maxOutputTokens: 160, limits, fetchImpl, timeoutMs,
+  });
+  const rawText = outputTextFromPayload(payload);
+  if (!rawText) throw new Error('API 没有返回文本内容');
+  return {
+    ...parseInteraction(rawText, { allowedActions, event: context.event }),
+    endpoint, style, requestId: payload.id || '',
+  };
 }
 
 async function createChatInteraction({
@@ -295,28 +336,31 @@ async function createChatInteraction({
   context,
   allowedActions,
   history = [],
+  limits = modelSettings(),
   fetchImpl = fetch,
   timeoutMs = 40000
 }) {
   if (!apiKey) throw new Error('尚未配置 API Key');
   if (!model) throw new Error('尚未配置模型名');
-  const endpoint = normalizeBaseUrl(baseUrl);
-  const prompt = buildChatPrompt(profile, context, allowedActions, history);
-  const payload = await requestResponse({
-    endpoint,
+  const prompt = buildChatPrompt(profile, context, allowedActions, history, limits);
+  const { payload, endpoint, style } = await requestResponse({
+    baseUrl,
     apiKey,
     model,
     instructions: prompt.instructions,
     input: prompt.input,
-    maxOutputTokens: 1000,
+    images: prompt.images,
+    limits,
+    purpose: 'chat',
+    maxOutputTokens: prompt.maxOutputTokens,
     fetchImpl,
     timeoutMs
   });
   const rawText = outputTextFromPayload(payload);
-  if (!rawText) throw new Error('Responses API 没有返回文本内容');
+  if (!rawText) throw new Error('API 没有返回文本内容');
   return {
     ...parseChatResponse(rawText, { allowedActions }),
-    endpoint,
+    endpoint, style,
     requestId: payload.id || ''
   };
 }
@@ -333,5 +377,6 @@ module.exports = {
   buildChatPrompt,
   parseChatResponse,
   createInteraction,
-  createChatInteraction
+  createChatInteraction,
+  requestResponse,
 };
