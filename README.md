@@ -1,15 +1,23 @@
 # 云朵 · 桌面宠物
 
-> A cross-platform desktop pet: an Electron transparent, always-on-top window that plays a 16-action, 24-frame Canvas sprite sheet.  
-> The character is a stage mascot born at Guangzhou Song and Dance Theatre, based on the mascot of the 15th National Games of China, and its current operation and performance are handled by Guangzhou Culture Planning & Communication Co., Ltd.  
-> The artwork here is derived from the author's own photos of that costume, restyled with image models and animated with image-to-video; the shipped app runs offline and contains no model.  
+**云朵独立版 2.1.2 是最后一个维护版本。** 已安装的程序仍可使用，后续功能和修复集中在[大湾鸡桌宠多形象版](https://github.com/KindLittleTurtle/dawanji-desktop-pet)。
+
+[下载多形象版](https://github.com/KindLittleTurtle/dawanji-desktop-pet/releases/latest) · [查看迁移说明](https://github.com/KindLittleTurtle/dawanji-desktop-pet#迁移说明)
+
+多形象版可以只显示一只桌宠。请单独安装，保留原版数据，按需重新设置 AI 和日程。原有设置不会自动迁移。
+
+本次更新完善云朵的角色与伙伴资料，修复漫游后缺少气泡和点击气泡重复写入聊天的问题，支持按上下文设置较大的输出上限，处理截断回复，聊天期间暂停主动搭话和漫游。控制台新增多形象版下载入口。
+
+> A cross-platform desktop pet: an Electron transparent, always-on-top window that plays a 16-action, 24-frame Canvas sprite sheet.
+> The character is a stage mascot born at Guangzhou Song and Dance Theatre, based on the mascot of the 15th National Games of China, and its current operation and performance are handled by Guangzhou Culture Planning & Communication Co., Ltd.
+> The artwork here is derived from the author's own photos of that costume, restyled with image models and animated with image-to-video; the shipped app runs offline and contains no model.
 > Code is MIT; the character artwork is CC BY-NC-SA 4.0.
 
 「云朵」是以**中华人民共和国第十五届运动会吉祥物**为基础、在**广州歌舞剧院**诞生的舞台玩偶形象，目前的运营与演出由**广州文化策划传播有限公司**负责。本项目记录她走进桌面的一次尝试：16 个动作、每个 24 帧，透明置顶窗口，可以拖动、缩放、聊天、办公和提醒，闲置时会自己演出。
 
 > **角色来源**：云朵的原型是第十五届全运会吉祥物（中华白海豚），舞台形象由广州歌舞剧院创作，当前的运营与演出由广州文化策划传播有限公司负责。本项目为个人爱好作品，与全运会组委会、广州歌舞剧院、广州文化策划传播有限公司均无隶属或合作关系；角色形象本身的相关权利归原权利方，本仓库只授权作者自行拍摄的照片与制作的图像素材，详见 [NOTICE](NOTICE) 与 [LICENSE-ASSETS.md](LICENSE-ASSETS.md)。
 
-当前源码版本为 **2.1.1**，新增控制台与动作画廊、聊天附件、长期偏好和模型设置。详见 [更新日志](CHANGELOG.md)。
+独立版最终版本为 **2.1.2**，新增控制台与动作画廊、聊天附件、长期偏好和模型设置。详见 [更新日志](CHANGELOG.md)。
 
 ## 下载
 

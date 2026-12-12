@@ -73,6 +73,12 @@ async function main() {
     tool: { name: 'create_note', arguments: { filename: '待办', format: 'md', content: '- 喝水' } }
   }), { allowedActions: ['idle', 'pat', 'wave'] });
   assert.equal(parsedChat.tool.name, 'create_note');
+  const broken = '{"text":"休息一下吧。","action":"wave","tool":{"name":"create_note"';
+  assert.equal(AI.parseInteraction(broken).text, '休息一下吧。');
+  assert.deepEqual(AI.parseChatResponse(broken, { allowedActions: ['wave'] }),
+    { text: '休息一下吧。', action: null, tool: null, memory: [] });
+  assert.equal(AI.parseInteraction('{"text":"还没').text, '朵朵在这里呀。');
+  assert.throws(() => AI.parseChatResponse('{"text":"还没'), /不完整/);
 
   const requests = [];
   const image = 'data:image/png;base64,YQ==';

@@ -8,6 +8,8 @@
     * { box-sizing: border-box; }
     body { margin: 0; padding: 24px; background: #191c21; color: #f2f4f6; font: 14px system-ui, sans-serif; }
     h1 { margin: 0 0 16px; font-size: 24px; }
+    #successor { display: block; width: 100%; text-align: left; margin-bottom: 16px; color: #c3def9; background: #243346; border-color: #3e5d7b; }
+    #successor:hover { background: #314966; }
     nav, .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
     button { border: 1px solid #3a404a; background: #252930; color: inherit; padding: 8px 12px; border-radius: 8px; cursor: pointer; }
     button:hover, button[aria-pressed="true"] { background: #3e4853; border-color: #dbe5ed; }
@@ -21,6 +23,7 @@
 </head>
 <body>
   <h1 id="title">云朵控制台</h1>
+  <button id="successor" data-tool="successor" title="打开 GitHub 下载页。新程序需单独安装，设置和日程不会自动迁移。">独立版已停止维护　下载大湾鸡多形象版 ↗</button>
   <nav aria-label="工具">
     <button data-tool="chat">聊天与办公</button><button data-tool="settings">AI 设置</button>
     <button data-tool="schedule">日程</button><button data-tool="scale">显示大小</button>

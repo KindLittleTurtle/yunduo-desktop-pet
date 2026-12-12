@@ -31,13 +31,14 @@ const {
   normalizeBaseUrl: normalizeAiBaseUrl,
   categorizeProcess,
   outputTextFromPayload,
+  parseWalkReply, walkLine, ChatPause, chatBubbleText,
   createInteraction: createAiInteraction,
   createChatInteraction: createAiChatInteraction,
   requestResponse: requestAiResponse
 } = require('./ai-interaction');
 const { executeOfficeTool } = require('./office-harness');
 const { ScheduleService } = require('./schedule-service');
-const { modelSettings, roleSettings, userCall, tokenCount } = require('./model-settings');
+const { modelSettings, checkedModel, roleSettings, userCall } = require('./model-settings');
 const { readAttachment, chatAttachments } = require('./chat-attachments');
 const preferences = require('./preferences');
 
@@ -129,6 +130,13 @@ let panelWindow = null;
 let chatHistory = [];
 let chatMemory = [];
 let chatBusy = false;
+const chatPause = new ChatPause(() => chatBusy || Boolean(chatWindow?.isFocused()));
+
+function enterChat(message = false) {
+  if (message) chatPause.message();
+  else chatPause.enter();
+  if (['idle', 'roam'].includes(lastSpeechTopic?.event)) hideSpeech();
+}
 let preferenceStore = preferences.emptyStore();
 let scheduleWindow = null;
 let scheduleService = null;
@@ -901,7 +909,7 @@ function aiRuntimeConfig(overrides = {}) {
     model,
     apiKey,
     userName: userCall(roleSettings({ ...settings.ai, ...overrides })),
-    limits: modelSettings({ ...settings.ai, ...overrides }),
+    limits: checkedModel({ ...settings.ai, ...overrides }),
     enabled: settings.ai.enabled,
     shareContext: settings.ai.shareContext,
     proactive: settings.ai.proactive,
@@ -932,12 +940,7 @@ async function saveAiSettings(payload = {}) {
   const model = String(payload.model || '').trim();
   if (payload.enabled && !model) throw new Error('启用 AI 前需要填写模型名');
   if (payload.updateRepo !== undefined && !validUpdateRepo(payload.updateRepo)) throw new Error('更新仓库请使用 owner/repo 格式');
-  if (payload.contextTokens !== undefined && (tokenCount(payload.contextTokens, 0) < 4096 || tokenCount(payload.contextTokens, 0) > 2_000_000)) {
-    throw new Error('上下文范围为 4096 到 2,000,000 tokens');
-  }
-  if (payload.maxOutputTokens !== undefined && (tokenCount(payload.maxOutputTokens, 0) < 64 || tokenCount(payload.maxOutputTokens, 0) > 32768)) {
-    throw new Error('最大输出范围为 64 到 32,768 tokens');
-  }
+  const limits = checkedModel({ ...settings.ai, ...payload });
 
   let encrypted = settings.ai.apiKeyEnc;
   const suppliedKey = String(payload.apiKey || '').trim();
@@ -957,7 +960,7 @@ async function saveAiSettings(payload = {}) {
     baseUrl,
     model,
     ...roleSettings({ ...settings.ai, ...payload }),
-    ...modelSettings({ ...settings.ai, ...payload }),
+    ...limits,
     autoInteract: payload.autoInteract !== false,
     roam: payload.roam === true,
     apiKeyEnc: encrypted,
@@ -1036,7 +1039,7 @@ function showSpeech(text, meta = {}) {
     action: meta.action || '',
     requestId: meta.requestId || '',
     createdAt: new Date().toISOString(),
-    injectedToChat: false
+    injectedToChat: meta.event === 'chat'
   };
   pendingSpeech = { text: speechText };
   if (!speechWindow || speechWindow.isDestroyed()) {
@@ -1149,7 +1152,7 @@ function restartAiServices() {
     aiProactiveTimer = setInterval(() => {
       if (settings.hidden || aiBusy || Date.now() - lastAiInteractionAt < proactiveCooldown) return;
       const idleSeconds = powerMonitor ? powerMonitor.getSystemIdleTime() : 0;
-      if (idleSeconds < 60 || chatBusy) return;
+      if (idleSeconds < 60 || chatPause.blocked()) return;
       if (settings.ai.roam && Date.now() >= nextRoamAt && settings.ai.enabled) {
         nextRoamAt = Date.now() + (4 + Math.random() * 5) * 60_000;
         roamAround();
@@ -1179,6 +1182,8 @@ function showInteraction(result, event) {
 }
 
 async function generateAiInteraction(event = 'manual', { manual = false } = {}) {
+  const generation = chatPause.generation;
+  if (event === 'idle' && chatPause.blocked()) return null;
   if (process.env.YUNDUO_DISABLE_AI === '1' || aiBusy || settings.hidden) return null;
   if (!manual && Date.now() - lastAiInteractionAt < AI_COOLDOWN_MS) return null;
   const config = aiRuntimeConfig();
@@ -1202,27 +1207,32 @@ async function generateAiInteraction(event = 'manual', { manual = false } = {}) 
       allowedActions: allowedAiActions()
     });
     log('AI interaction', event, result.action, result.requestId || '');
+    if (generation !== chatPause.generation || (event === 'idle' && chatPause.blocked())) return null;
     return showInteraction(result, event);
   } catch (error) {
     log('AI interaction failed', error.message);
+    if (generation !== chatPause.generation || (event === 'idle' && chatPause.blocked())) return null;
     return showInteraction(offlineInteraction(event), event);
   } finally {
     aiBusy = false;
   }
 }
 
+let lastWalkLine = '';
 async function roamAround() {
+  const generation = chatPause.generation;
+  if (chatPause.blocked()) return;
   const config = aiRuntimeConfig();
   if (!config.apiKey || !config.model || dragState || !mainWindow || process.env.YUNDUO_DISABLE_AI === '1') return;
   aiBusy = true;
   try {
     const { payload } = await requestAiResponse({
-      ...config, instructions: '你是朵朵，请为低打扰桌面漫游选择方向。只输出 left、right、up、down 或 stay。',
-      input: '选一个方向，朵朵会在屏幕工作区内走一小段。', maxOutputTokens: 32, timeoutMs: 15000,
+      ...config, instructions: '你是朵朵，温柔又俏皮的小海豚。只输出 JSON {"move":"left|right|up|down|stay","say":"走完后说的一句自然短话，18字内"}。不要提及方向或坐标。',
+      input: '朵朵想去哪儿散步？', maxOutputTokens: Math.min(config.limits.maxOutputTokens, 512), timeoutMs: 15000,
     });
-    const direction = outputTextFromPayload(payload).trim().toLowerCase();
+    const { move: direction, say } = parseWalkReply(outputTextFromPayload(payload));
     const vector = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[direction];
-    if (!Array.isArray(vector) || !settings.ai.roam || settings.hidden || dragState) return;
+    if (!Array.isArray(vector) || !settings.ai.roam || settings.hidden || dragState || chatPause.blocked(generation)) return;
     const start = mainWindow.getBounds();
     const work = screen.getDisplayMatching(start).workArea;
     const point = (sign) => ({
@@ -1233,14 +1243,22 @@ async function roamAround() {
     if (Math.abs(destination.x - start.x) + Math.abs(destination.y - start.y) < 12) destination = point(-1);
     if (Math.abs(destination.x - start.x) + Math.abs(destination.y - start.y) < 12) return;
     playState('run', 1800);
+    let completed = false;
     for (let step = 1; step <= 10; step++) {
-      if (dragState || settings.hidden || mainWindow.isDestroyed()) break;
+      if (dragState || settings.hidden || !settings.ai.roam || !settings.ai.enabled || mainWindow.isDestroyed() || chatPause.blocked(generation)) break;
       mainWindow.setPosition(Math.round(start.x + (destination.x - start.x) * step / 10), Math.round(start.y + (destination.y - start.y) * step / 10));
       await new Promise((resolve) => setTimeout(resolve, 55));
+      completed = step === 10;
     }
     if (!mainWindow.isDestroyed()) {
       settings.bounds = mainWindow.getBounds();
       saveSettings();
+      if (completed && !chatPause.blocked(generation) && !dragState && !settings.hidden && settings.ai.roam && settings.ai.enabled &&
+          (settings.bounds.x !== start.x || settings.bounds.y !== start.y)) {
+        lastWalkLine = walkLine('yunduo', say, lastWalkLine);
+        lastAiInteractionAt = Date.now();
+        showSpeech(lastWalkLine, { event: 'roam', action: 'run' });
+      }
     }
   } catch (error) { log('AI roam failed', error.message); }
   finally { aiBusy = false; }
@@ -1439,6 +1457,7 @@ async function continueSpeechTopic() {
 
 function openChatWindow() {
   if (chatWindow && !chatWindow.isDestroyed()) {
+    if (chatWindow.isMinimized()) chatWindow.restore();
     chatWindow.show();
     chatWindow.focus();
     emitChatHistory();
@@ -1461,6 +1480,7 @@ function openChatWindow() {
     }
   });
   chatWindow.setMenu(null);
+  chatWindow.on('focus', () => enterChat());
   chatWindow.webContents.setWindowOpenHandler?.(() => ({ action: 'deny' }));
   chatWindow.loadFile(path.join(__dirname, 'renderer', 'chat.html'));
   reuseWindow(chatWindow);
@@ -1561,6 +1581,7 @@ async function handleChatMessage(input) {
   if (!config.model) throw new Error('请先在 AI 互动设置中填写模型名');
 
   chatBusy = true;
+  enterChat(true);
   const userEntry = { role: 'user', text: userText, attachments };
   chatHistory.push(userEntry);
   chatHistory = chatHistory.slice(-24);
@@ -1614,7 +1635,7 @@ async function handleChatMessage(input) {
     chatMemory = chatMemory.slice(-40);
     const row = pet.rows.find((item) => item.id === result.action);
     if (row) playState(result.action, row.transientMs || 2500);
-    showSpeech(result.text.slice(0, 90));
+    showSpeech(chatBubbleText(result.text), { event: 'chat' });
     lastAiInteractionAt = Date.now();
     emitChatHistory();
     log('AI chat', result.action, toolResults.map((item) => item.action).join(',') || 'none', result.requestId || '');
@@ -1631,6 +1652,7 @@ async function handleChatMessage(input) {
     throw error;
   } finally {
     chatBusy = false;
+    chatPause.message();
   }
 }
 
@@ -2421,6 +2443,7 @@ ipcMain.handle('chat:open-link', (_event, target) => {
 });
 ipcMain.handle('panel:tool', (_event, tool) => {
   const tools = { chat: openChatWindow, settings: openAiSettings, schedule: openScheduleManager, scale: openScalePanel,
+    successor: () => shell.openExternal('https://github.com/KindLittleTurtle/dawanji-desktop-pet/releases/latest'),
     update: () => performUpdateCheck({ manual: true }) };
   if (Object.hasOwn(tools, tool)) return tools[tool]();
 });

@@ -5,7 +5,6 @@ on:
   push:
     tags:
       - 'v[0-9]*'
-      - 'dawanji-v[0-9]*'
 
 permissions:
   contents: read
@@ -32,12 +31,11 @@ jobs:
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       PYTHONIOENCODING: utf-8
-      APP_DIR: ${{ startsWith(github.ref_name, 'dawanji-v') && 'apps/dawanji-desktop' || 'pets/yunduo' }}
-      DEPS_DIR: ${{ startsWith(github.ref_name, 'dawanji-v') && 'pets/tiaotiao' || 'pets/yunduo' }}
+      APP_DIR: pets/yunduo
+      DEPS_DIR: pets/yunduo
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: true
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -47,37 +45,14 @@ jobs:
       - name: Verify version against tag
         working-directory: ${{ env.APP_DIR }}
         run: |
-          node -e "const p = require('./package.json'); const prefix = p.name === 'dawanji-desktop' ? 'dawanji-v' : 'v'; require('node:assert/strict').equal(process.env.GITHUB_REF_NAME, prefix + p.version)"
+          node -e "const p = require('./package.json'); const prefix = 'v'; require('node:assert/strict').equal(process.env.GITHUB_REF_NAME, prefix + p.version)"
       - name: Install build dependencies
         working-directory: ${{ env.DEPS_DIR }}
         run: npm ci --registry=https://registry.npmjs.org --replace-registry-host=always --no-audit --no-fund
-      - uses: actions/setup-python@v7
-        if: startsWith(github.ref_name, 'dawanji-v')
-        with:
-          python-version: '3.11'
-          cache: pip
-          cache-dependency-path: pets/tiaotiao/requirements.txt
-      - name: Prepare character assets
-        if: startsWith(github.ref_name, 'dawanji-v')
-        working-directory: pets/tiaotiao
-        run: |
-          python -m pip install -r requirements.txt
-          npm run assets:build
-          python scripts/verify-assets.py
-      - name: Test Dawanji
-        if: startsWith(github.ref_name, 'dawanji-v')
-        working-directory: apps/dawanji-desktop
-        run: npm test
       - name: Test Yunduo
-        if: startsWith(github.ref_name, 'v')
         working-directory: pets/yunduo
         run: npm run test:portable
-      - name: Package Dawanji
-        if: startsWith(github.ref_name, 'dawanji-v')
-        working-directory: apps/dawanji-desktop
-        run: npm run dist:${{ matrix.platform }} -- --${{ matrix.arch }}
       - name: Package Yunduo
-        if: startsWith(github.ref_name, 'v')
         working-directory: pets/yunduo
         run: npx --no-install electron-builder --${{ matrix.platform }} --${{ matrix.arch }} --publish never
       - name: Collect release files
@@ -113,11 +88,7 @@ jobs:
         run: |
           set -euo pipefail
           tag="$GITHUB_REF_NAME"
-          if [[ "$tag" == dawanji-v* ]]; then
-            prefix="DawanjiDesktop-${tag#dawanji-v}"
-          else
-            prefix="yunduo-desktop-pet-${tag#v}"
-          fi
+          prefix="yunduo-desktop-pet-${tag#v}"
           for arch in x64 arm64; do
             for file in win-$arch.exe win-$arch.zip mac-$arch.dmg mac-$arch.zip; do
               test -s "$prefix-$file"
@@ -133,12 +104,18 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
-          name: ${{ startsWith(github.ref_name, 'dawanji-v') && '大湾鸡桌宠' || '云朵桌宠' }} ${{ github.ref_name }}
-          make_latest: ${{ startsWith(github.ref_name, 'dawanji-v') && 'false' || 'true' }}
+          name: 云朵桌宠 · 独立版停止维护 ${{ github.ref_name }}
+          make_latest: true
           fail_on_unmatched_files: true
           files: release/*
           body: |
-            ${{ startsWith(github.ref_name, 'dawanji-v') && '补齐默认模型的上下文、输出上限、图像、推理和联网搜索设置，支持按角色覆盖。新增本地随机移动、走一走、拖拽动作与随机选动作，修正托盘图标。云朵与跳跳依据话题使用好朋鸡资料。' || '完善云朵的舞台经历、说话方式和好朋鸡关系。按问题提取完整的角色要点，优化 AI 设置分区。' }}
+            **云朵独立版 2.1.2 是最后一个维护版本。** 已安装的程序仍可使用，后续功能和修复集中在[大湾鸡桌宠多形象版](https://github.com/KindLittleTurtle/dawanji-desktop-pet)。
+
+            [下载多形象版](https://github.com/KindLittleTurtle/dawanji-desktop-pet/releases/latest) · [查看迁移说明](https://github.com/KindLittleTurtle/dawanji-desktop-pet#迁移说明)
+
+            多形象版可以只显示一只桌宠。请单独安装，保留原版数据，按需重新设置 AI 和日程。原有设置不会自动迁移。
+
+            本次更新完善云朵的角色与伙伴资料，修复漫游后缺少气泡和点击气泡重复写入聊天的问题，支持按上下文设置较大的输出上限，处理截断回复，聊天期间暂停主动搭话和漫游。控制台新增多形象版下载入口。
 
             | 系统 | 安装包 | 便携包 |
             | --- | --- | --- |
@@ -146,6 +123,6 @@ jobs:
             | macOS | DMG | ZIP |
             | Linux | DEB | AppImage |
 
-            Intel 和 AMD 电脑请选择 x64（Linux 上也标为 x86_64 或 amd64），Apple 芯片和 Windows on Arm 请选择 arm64。
+            Intel 或 AMD 电脑请选择 x64（Linux 也可能标为 x86_64 或 amd64），Apple 芯片或 Windows on Arm 请选择 arm64。
 
-            安装包未签名。可使用 SHA256SUMS.txt 校验下载文件。启用在线模型后，输入内容会发送给配置的服务商，使用费用以服务商计价为准。
+            安装包未签名。下载后可用 SHA256SUMS.txt 校验。启用在线模型后，消息和选中的附件会发送给你配置的服务商，费用取决于所选服务。

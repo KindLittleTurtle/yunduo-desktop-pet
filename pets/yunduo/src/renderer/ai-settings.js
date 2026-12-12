@@ -9,6 +9,9 @@ const proactiveEl = document.getElementById('proactive');
 const proactiveMinutesEl = document.getElementById('proactiveMinutes');
 const clearKeyEl = document.getElementById('clearKey');
 const statusEl = document.getElementById('status');
+function showError(error) {
+  statusEl.textContent = String(error.message || error).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '');
+}
 const saveBtn = document.getElementById('save');
 const testBtn = document.getElementById('test');
 const modelFields = ['apiStyle', 'contextTokens', 'maxOutputTokens', 'supportsImages', 'supportsReasoning', 'reasoningEffort', 'webSearch', 'userGender', 'petNickname', 'autoInteract', 'roam', 'updateRepo']
@@ -77,6 +80,7 @@ window.petApp.getAiSettings().then((settings) => {
   document.getElementById('repoField').hidden = Boolean(shared);
   useShared.checked = Boolean(settings.useShared);
   document.getElementById('petNickname').placeholder = settings.characterName || '云朵';
+  document.getElementById('userGender').options[0].textContent = settings.defaultUserCall || '你';
   userNameEl.value = settings.userName || '';
   enabledEl.checked = Boolean(settings.enabled);
   shareContextEl.checked = Boolean(settings.shareContext);
@@ -100,7 +104,7 @@ saveBtn.addEventListener('click', async () => {
     clearKeyEl.checked = false;
     statusEl.textContent = '已保存。';
   } catch (error) {
-    statusEl.textContent = error.message;
+    showError(error);
   } finally {
     saveBtn.disabled = false;
   }
@@ -113,7 +117,7 @@ testBtn.addEventListener('click', async () => {
     const result = await window.petApp.testAiConnection(currentSettings());
     statusEl.textContent = `连接成功（${result.style === 'chat' ? 'Chat Completions' : 'Responses'}） ${result.text}`;
   } catch (error) {
-    statusEl.textContent = error.message;
+    showError(error);
   } finally {
     testBtn.disabled = false;
   }
@@ -135,7 +139,7 @@ document.getElementById('testSearch').addEventListener('click', async (event) =>
   try {
     await window.petApp.testWebSearch(currentSettings());
     statusEl.textContent = '接口接受了搜索工具。';
-  } catch (error) { statusEl.textContent = error.message; }
+  } catch (error) { showError(error); }
   finally { button.disabled = false; }
 });
 
